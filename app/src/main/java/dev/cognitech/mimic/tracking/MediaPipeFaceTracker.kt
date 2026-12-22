@@ -1,0 +1,120 @@
+package dev.cognitech.mimic.tracking
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.SystemClock
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+
+/** Result delivered to the UI/solver: observation plus measured timings. */
+data class TrackingResult(
+    val observation: FaceObservation?,
+    /** Wall time from frame submission to result callback. */
+    val inferenceMs: Long,
+    val inputWidth: Int,
+    val inputHeight: Int,
+)
+
+/**
+ * MediaPipe Face Landmarker in LIVE_STREAM mode: 478 landmarks and 52
+ * blendshape scores per frame. GPU delegate first, CPU fallback if GPU
+ * initialization fails. Frames are processed on-device and never stored.
+ */
+class MediaPipeFaceTracker(
+    context: Context,
+    private val onResult: (TrackingResult) -> Unit,
+    private val onError: (String) -> Unit,
+) {
+    private var landmarker: FaceLandmarker? = null
+    private var submitTimeMs: Long = 0L
+    private var inputWidth: Int = 0
+    private var inputHeight: Int = 0
+
+    init {
+        landmarker = createLandmarker(context, Delegate.GPU)
+            ?: createLandmarker(context, Delegate.CPU)
+        if (landmarker == null) {
+            onError("Face Landmarker failed to initialize (GPU and CPU).")
+        }
+    }
+
+    private fun createLandmarker(context: Context, delegate: Delegate): FaceLandmarker? {
+        return try {
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath(MODEL_ASSET)
+                .setDelegate(delegate)
+                .build()
+            val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setRunningMode(RunningMode.LIVE_STREAM)
+                .setNumFaces(1)
+                .setOutputFaceBlendshapes(true)
+                .setResultListener { result, _ -> handleResult(result) }
+                .setErrorListener { error -> onError(error.message ?: "tracking error") }
+                .build()
+            FaceLandmarker.createFromOptions(context, options)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Submit one upright, mirrored front-camera frame. Drops are handled by LIVE_STREAM. */
+    fun onFrame(bitmap: Bitmap, timestampMs: Long) {
+        val lm = landmarker ?: return
+        submitTimeMs = SystemClock.uptimeMillis()
+        inputWidth = bitmap.width
+        inputHeight = bitmap.height
+        val mpImage = BitmapImageBuilder(bitmap).build()
+        lm.detectAsync(mpImage, timestampMs)
+    }
+
+    private fun handleResult(result: FaceLandmarkerResult) {
+        val inferenceMs = SystemClock.uptimeMillis() - submitTimeMs
+        val faces = result.faceLandmarks()
+        if (faces.isEmpty()) {
+            onResult(TrackingResult(null, inferenceMs, inputWidth, inputHeight))
+            return
+        }
+        val landmarks = faces[0]
+        val flat = FloatArray(landmarks.size * 3)
+        landmarks.forEachIndexed { i, lm ->
+            flat[i * 3] = lm.x()
+            flat[i * 3 + 1] = lm.y()
+            flat[i * 3 + 2] = lm.z()
+        }
+        val blendshapes = mutableMapOf<String, Float>()
+        result.faceBlendshapes().ifPresent { classifications ->
+            if (classifications.isNotEmpty()) {
+                classifications[0].categories().forEach { category ->
+                    blendshapes[category.categoryName()] = category.score()
+                }
+            }
+        }
+        onResult(
+            TrackingResult(
+                observation = FaceObservation(
+                    timestampMs = result.timestampMs(),
+                    landmarks = flat,
+                    blendshapes = blendshapes,
+                    transformationMatrix = null,
+                ),
+                inferenceMs = inferenceMs,
+                inputWidth = inputWidth,
+                inputHeight = inputHeight,
+            ),
+        )
+    }
+
+    fun close() {
+        landmarker?.close()
+        landmarker = null
+    }
+
+    companion object {
+        const val MODEL_ASSET = "face_landmarker.task"
+    }
+}

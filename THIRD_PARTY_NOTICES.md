@@ -25,8 +25,12 @@ SHA-256 verification (see `tools/asset-pipeline/`).
 - Copyright: Google LLC
 - Used for: Face Landmarker (478 3D landmarks, 52 blendshape scores,
   facial transformation matrices) via `com.google.mediapipe:tasks-vision`.
-- The Face Landmarker `.task` model bundle is fetched from Google's official
-  distribution at a pinned version with SHA-256 verification.
+- The Face Landmarker model bundle `face_landmarker.task` (float16, v1,
+  3,758,596 bytes, SHA-256
+  `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`) is
+  fetched at build time from Google's official distribution
+  (storage.googleapis.com/mediapipe-models) and verified against that
+  checksum; it is not committed to this repository.
 
 ## LiteRT
 

@@ -17,10 +17,11 @@ Acceptance: a fresh clone builds in CI and produces an installable debug APK.
 
 ## v0.2.0 — Live tracking spike
 
-- [ ] CameraX front-camera preview with permission onboarding
-- [ ] MediaPipe Face Landmarker integration (478 landmarks, 52 blendshapes,
-      facial transformation matrix)
-- [ ] Debug overlay: fps, per-stage timings, landmark visualization
+- [x] CameraX front-camera preview with permission onboarding
+- [x] MediaPipe Face Landmarker integration (478 landmarks, 52 blendshapes;
+      facial transformation matrix deferred to solver work)
+- [x] Debug overlay: fps, inference time, landmark visualization,
+      key blendshape scores
 - [ ] On-device benchmark report (flagship + mid-range)
 
 Acceptance: stable landmark tracking on both benchmark devices with measured

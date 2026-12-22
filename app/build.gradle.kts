@@ -61,6 +61,43 @@ android {
     }
 }
 
+// The Face Landmarker model bundle is fetched from Google's official
+// distribution at build time (pinned version + SHA-256), never committed.
+val faceLandmarkerModel = layout.projectDirectory.file("src/main/assets/face_landmarker.task")
+val downloadFaceLandmarkerModel by tasks.registering {
+    val url =
+        "https://storage.googleapis.com/mediapipe-models/face_landmarker/" +
+            "face_landmarker/float16/1/face_landmarker.task"
+    val expectedSha256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+    outputs.file(faceLandmarkerModel)
+    doLast {
+        val target = faceLandmarkerModel.asFile
+        fun sha256(file: java.io.File): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.exists() || sha256(target) != expectedSha256) {
+            target.parentFile.mkdirs()
+            java.net.URI(url).toURL().openStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            val actual = sha256(target)
+            check(actual == expectedSha256) {
+                "face_landmarker.task SHA-256 mismatch: $actual != $expectedSha256"
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadFaceLandmarkerModel) }
+
 dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
