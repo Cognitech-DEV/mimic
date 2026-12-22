@@ -326,6 +326,18 @@ Written for later paper drafting; dates are decision dates.
 - Rejected on license: TESS (CC BY-NC), MEAD (non-commercial
   research terms), IEMOCAP/MSP-IMPROV/Aff-Wild2 (EULA-gated).
 
+## 2026-12-23 — Cross-corpus first result: 61.6% -> 44.7%
+
+- CREMA-D subset (actors 1001-1010, 807 clips) downloaded and
+  extracted; frozen RAVDESS logreg on calibrated blendshape means:
+  RAVDESS LOAO 61.6% vs CREMA-D 44.7% (face-agreement >=70 subset
+  51.5%). Rule weights collapse to NEUTRAL cross-corpus (31.6%).
+  NEUTRAL recall 0% under baseline subtraction on both corpora;
+  FEAR over-predicted cross-corpus. Detail:
+  results/cross-corpus/README.md. Acted-corpus numbers are not
+  deployment estimates; closing the cross-corpus gap joins the
+  research queue.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

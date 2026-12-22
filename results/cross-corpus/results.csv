@@ -1,0 +1,8 @@
+condition,corpus,subset,clips,accuracy
+logreg,RAVDESS,LOAO reference,352,0.616
+logreg,CREMA-D,all,807,0.447
+logreg,CREMA-D,face vote agrees,550,0.456
+logreg,CREMA-D,face agreement >=70,324,0.515
+rule weights,CREMA-D,all,807,0.316
+rule weights,CREMA-D,face vote agrees,550,0.462
+rule weights,CREMA-D,face agreement >=70,324,0.463
