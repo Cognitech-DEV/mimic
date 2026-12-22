@@ -1,6 +1,6 @@
-import File
-import URI
-import MessageDigest
+import java.io.File
+import java.net.URI
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
