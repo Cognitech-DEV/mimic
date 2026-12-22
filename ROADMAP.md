@@ -78,6 +78,15 @@ Per the 2026-12-23 architecture decision, apps consume
 landmark sequences; benchmark must include lip-region accuracy),
 3. future modules via `MimicModule`.
 
+Per the 2026-12-23 L1/L2 decision (catalog: docs/api-layers.md), a
+derived-signal layer sits between base and apps; both L1 and L2 stay
+open to apps. L2 candidates in dependency order, each provisional
+until a second backend validates it: canonical landmarks, head pose
++ gaze (MediaPipe first), eye state/blink, mouth kinematics, voice
+prosody aggregates, action units, geometric family (Delaunay strain,
+Voronoi mask, contours, symmetry). No dates until staffed; gated
+items (GLR-side estimators) wait on the v0.5 benchmark and solver.
+
 ## v0.6.0 — Session timeline and export
 
 - [ ] Combined expression + emotion timeline (on-device,

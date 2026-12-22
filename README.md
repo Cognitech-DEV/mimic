@@ -29,10 +29,15 @@ It is not an official Google or GNM product.
 ## Architecture
 
 ```
-Front camera -> perception (MediaPipe today; GNM GLR dense landmarks next)
-  -> GNM expression representation -> emotion estimation -> module events
-Microphone -> voice emotion engine -> arousal-primary emotion events
+L1 perception base   camera -> face stream (MediaPipe today, GNM GLR
+                     dense landmarks candidate), mic -> audio stream
+L2 derived signals   head pose, gaze, blink, action units, canonical
+                     landmarks, strain/contour geometry, prosody
+L3 apps              emotion recognition, lip reading, future modules
+                     (consume L1, L2, or both)
 ```
+
+Layer catalog and API prototypes: [docs/api-layers.md](docs/api-layers.md).
 
 A second-stage accuracy mode using GNM Prediction's GLR `edge_xxs` landmark
 regressor is planned once on-device frame rates are benchmarked; personal
@@ -45,6 +50,7 @@ Package layout (`dev.cognitech.mimic`):
 | Package | Responsibility |
 | --- | --- |
 | `camera` | CameraX frame source |
+| `base` | L1 perception base interfaces and backends (MediaPipe, GNM GLR, mic audio) |
 | `tracking` | Face observation interfaces and MediaPipe implementation |
 | `solver` | Observation -> GNM expression / pose solving |
 | `emotion` | Emotion estimation from expression |
@@ -88,6 +94,7 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Architecture: a generic perception base (camera face stream + mic
-audio stream) with apps on top — emotion recognition, lip reading,
-and future modules. See `docs/architecture.md`.
+Architecture: L1 perception base (camera face stream + mic audio
+stream), L2 derived signals (gaze, action units, geometry), L3 apps
+(emotion recognition, lip reading, future modules) consuming L1, L2,
+or both. See `docs/architecture.md` and `docs/api-layers.md`.

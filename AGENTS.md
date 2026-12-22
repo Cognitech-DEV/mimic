@@ -25,6 +25,15 @@ never a rendered character.
   edge_xxs (729 dense landmarks + uncertainty) is a candidate second
   backend behind the same interface, benchmark-gated: sustained
   >=10 fps on a mid-range phone, else keyframe-only or dropped.
+- L1/L2/L3 layers (decision 2026-12-23, catalog docs/api-layers.md):
+  L1 raw measurements, L2 derived signals (backend-independent
+  semantics), L3 apps. Both L1 and L2 stay open to apps; L2 is
+  additive, never a mandatory gateway. Derive once in L2 when two
+  apps need a signal; encapsulate only if reused by >=2 apps, hides
+  backend variance, and semantics are stable. L2 interfaces are
+  provisional until a second backend implementation validates them.
+  Identity coefficients (253) are solver-internal, never API; emotion
+  estimates are L3 outputs, not derived measurements.
 - Windowing, calibration and fusion are app-layer policy, never base.
   Emotion defaults from experiments: face trailing 3 s window, audio
   last 4 s of voiced frames (VAD-aligned, never blind trailing),

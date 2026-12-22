@@ -195,6 +195,47 @@ Written for later paper drafting; dates are decision dates.
   experiment: 52 blendshapes vs 729-landmark strain vs 383-dim
   expression parameters.
 
+## 2026-12-23 — L1/L2/L3 layers, both L1 and L2 open
+
+- Question: gaze can be estimated from MediaPipe (iris points +
+  eyeLook channels) but only indirectly from GLR (iris ring indices
+  291-298/647-654 measured from metadata x vertex groups; no pupil
+  points, no head-pose output). Where does gaze live, and does
+  emotion consume raw or derived signals?
+- Decision: three layers. L1 perception base (raw measurements,
+  backend-specific semantics), L2 derived signals
+  (backend-independent semantics, one estimator per backend), L3
+  apps. Both L1 and L2 are open; L2 is additive, never a mandatory
+  gateway, because micro-expression needs raw displacement/fit
+  residuals, lip reading needs lip landmark sequences, and research
+  ablations need raw access. Emotion currently consumes L1 (52
+  blendshape window features, experiment-validated); future mix
+  (L2 AU primary, L1 residual, L2 gaze context) is decided by
+  harness ablation, not architecture.
+- Rules: L2 shares L1 timestamps/timeline; capability negotiation
+  covers both layers (a 52-blendshape classifier does not transfer
+  to 383-dim expression); derive once in L2 when two apps need a
+  signal; L2 interfaces provisional until a second backend
+  implementation validates them; encapsulation only if reused by
+  >=2 apps, hides backend variance, and semantics are stable.
+- Catalog: docs/api-layers.md inventories L1 as implemented
+  (MediaPipe 478+52, GLR 729+uncertainty fp16-default, audio frames,
+  timeline) and L2 prototypes with status: head pose, gaze, eye
+  state/blink, action units, 383 expression coefficients + fit
+  residual, region strain, mouth kinematics, voice prosody, voiced
+  segments, signal quality, personal-baseline service, and the
+  geometric/topological family (canonical landmarks, Delaunay
+  strain, Voronoi cells, contour parameters, curvature, region
+  metrics, symmetry field, motion field, trajectory spectrum, phase
+  segmentation, AV synchrony). Voronoi is mask/visualization-grade;
+  fixed-topology Delaunay strain is the feature-grade form. True
+  iso-depth contours need solver mesh depth; MediaPipe z is
+  pseudo-depth.
+- Exclusions: identity coefficients (253) are solver-internal, never
+  API (face-recognition template); pixel appearance/rPPG not exposed
+  by the base; emotion estimates are L3 outputs; pupil diameter is
+  unobservable on both backends; no deception claims.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
@@ -206,3 +247,7 @@ Written for later paper drafting; dates are decision dates.
 - Micro-expression layer: exploration only (see 2026-12-23 entry);
   promotion gated on GLR device fps, 60/120 fps capture, and the
   landmark jitter noise floor.
+- L2 API shape (per-signal Source vs unified DerivedSignalSource),
+  event-vs-stream subscription, calibration-state ownership, 383
+  classification as L2, GLR variance field formalization: see
+  docs/api-layers.md open questions.

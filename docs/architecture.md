@@ -31,6 +31,30 @@ backend behind `FacePerceptionSource`, gated by the v0.5 benchmark;
 apps negotiate via `FaceSourceCapabilities` (landmark count,
 expression parameter set, uncertainty availability).
 
+## L1 / L2 / L3 layers (decision, 2026-12-23)
+
+Full catalog and API prototypes: [api-layers.md](api-layers.md).
+
+```
+L1 perception base   raw measurements (landmarks, blendshapes, audio
+                     frames), backend-specific semantics
+L2 derived signals   backend-independent semantics (head pose, gaze,
+                     blink, action units, canonical landmarks,
+                     strain/Voronoi/contour geometry, prosody, ...)
+L3 apps              emotion, lip reading, micro-expression, future
+                     modules; consume L1, L2, or both
+```
+
+Both L1 and L2 are open: L2 is an additive derived layer, not a
+mandatory gateway, so raw information stays reachable (micro-expression
+needs raw displacement/residuals; lip reading needs lip landmark
+sequences; research ablations need L1). L2 shares L1 timestamps and
+timeline buffers. Capability negotiation covers both layers; a signal
+is derived once in L2 when two apps need it; L2 interfaces stay
+provisional until a second backend implementation validates them.
+Identity coefficients (253) are solver-internal and never API;
+emotion estimates are L3 app outputs, not derived measurements.
+
 ## Why GNM as the intermediate representation
 
 - Identity (253 dimensions) is separated from expression (383 dimensions),

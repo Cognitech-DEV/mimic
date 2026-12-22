@@ -166,3 +166,26 @@ Camera -> FacePerceptionSource and mic -> AudioPerceptionSource are
 the generic base; emotion, lip reading and future apps sit on top.
 MediaPipe Face Landmarker is the current face backend; GNM GLR is a
 candidate second backend behind the same interface, benchmark-gated.
+
+## L2 derived signals (decision 2026-12-23)
+
+Catalog and API prototypes: [api-layers.md](api-layers.md). Both L1
+(raw) and L2 (derived) stay open to apps. Implementation order by
+dependency and validation value:
+
+1. Canonical landmarks (Procrustes) + region metrics + symmetry:
+   pure functions on L1, unit-testable, both backends.
+2. Head pose + gaze on MediaPipe (enable transformation matrix;
+   iris + eyeLook fusion), with a calibration harness reporting
+   angular error; GLR gaze only after iris-ring following behavior
+   is measured against MediaPipe on identical recordings.
+3. Eye state/blink events, mouth kinematics, voice prosody
+   aggregates, voiced segments, signal quality.
+4. Action-unit mapping validated in harness (blendshape -> AU)
+   before any app consumes it; geometric family (Delaunay strain
+   before Voronoi features; contours after solver mesh depth).
+5. Personal-baseline service with the emotion calibration work.
+
+Each L2 signal lands with unit tests and, where a labeled harness
+exists, a measured error; interfaces freeze only after the second
+backend implementation passes the same tests.
