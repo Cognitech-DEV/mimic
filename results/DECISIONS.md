@@ -286,6 +286,14 @@ Written for later paper drafting; dates are decision dates.
   features (61.0 -> 59.4%) while identity is unfitted; revisit after
   solver v2. Matrix in results/experiment-matrix/.
 
+## 2026-12-23 — Self-improving research rule
+
+- Kiji set the rule: experiment group below target triggers the
+  self-improvement loop (docs/research-plan.md), not repetition.
+  Theory queue recorded (representation, temporal, fusion,
+  calibration, quantization, evaluation validity, solver
+  identifiability). L2 development continues in parallel.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

@@ -1,0 +1,56 @@
+# Self-improving research plan
+
+## Rule (Kiji, 2026-12-23)
+
+When a planned experiment group finishes and the target is still
+not met, do not stop and do not repeat the same method harder.
+Enter the self-improvement loop:
+
+1. **Diagnose**: per-class errors, confusion pairs, which dimension
+   (accuracy/speed/cost) blocks. Write the failure mode in
+   results/DECISIONS.md before proposing fixes.
+2. **Hypothesize**: at least three candidate methods from different
+   families (representation / temporal / fusion / classifier /
+   data / calibration), each with expected gain and cost.
+3. **Matrix**: add cells to the experiment matrix; one factor at a
+   time against current best; interactions only where theory
+   predicts them.
+4. **Run cheapest first**: cached-feature cells before new
+   extraction; extraction before new model training.
+5. **Pareto gate**: adopt only non-dominated cells (Lean-verified
+   logic). Negative results are archived, not deleted.
+6. **Repeat** until target met or two consecutive loops yield
+   <1 pt total — then escalate to Kiji with the evidence and the
+   remaining options (more data, bigger model, target revision).
+
+Anti-patterns: tuning on test actors, reporting train accuracy,
+single-number claims without dimensions, deleting failed cells.
+
+## Theory research queue (no code dependency)
+
+1. **Emotion representation**: discrete 7-class vs dimensional
+   (valence/arousal) vs AU-composition — which target matches the
+   signal? FEAR/SAD confusion may be label geometry, not features.
+2. **Temporal dynamics**: onset/apex/offset phase features,
+   derivative statistics, attention pooling over windows vs
+   mean+peak; literature on expression dynamics classification.
+3. **Cross-modal fusion theory**: late log-linear vs early concat
+   vs cross-attention; reliability estimation; missing-modality
+   training (modality dropout) for robustness dimension.
+4. **Calibration theory**: identity/expression disentanglement
+   quality as precondition for neutral subtraction (our negative
+   result); adaptive baseline convergence proofs/bounds.
+5. **Micro-expression**: recorded exploration (DECISIONS 2026-12-23),
+   gated on fps + noise floor.
+6. **Gaze/head-pose as context**: emotion-conditioned gaze patterns,
+   kappa-angle calibration error bounds.
+7. **Quantization**: mixed-precision sensitivity analysis for GLR
+   int8 (which layers tolerate it), activation calibration theory.
+8. **Evaluation validity**: acted (RAVDESS) vs spontaneous emotion
+   gap; LOAO vs LOSO protocols; what 80% on acted data does and
+   does not claim. Required before any paper claim.
+9. **Solver theory**: identifiability of identity vs expression
+   from 2D landmarks; regularization path; uncertainty propagation
+   from GLR variance to coefficient covariance.
+10. **Lip-reading transfer**: which L2 signals the emotion work
+    validates that lip reading reuses (lip strain, phase, sync).

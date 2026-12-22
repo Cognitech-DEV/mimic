@@ -103,3 +103,12 @@ never a rendered character.
 - Keep docs in sync in the same commit as the decision:
   `docs/architecture.md`, `docs/engineering-plan.md`, `ROADMAP.md`,
   `README.md`, `results/DECISIONS.md`.
+
+## Self-improving research rule (Kiji, 2026-12-23)
+- Experiment group ends below target -> enter the loop in
+  docs/research-plan.md: diagnose, >=3 hypotheses from different
+  families, matrix cells, cheapest first, Pareto gate, archive
+  negatives. Two loops <1 pt total -> escalate with evidence.
+- Every cell reports all result dimensions (accuracy, speed, cost,
+  robustness, latency-to-accuracy); bookkeeping logic Lean-verified
+  in verification/.
