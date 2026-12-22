@@ -27,7 +27,23 @@ Acceptance: a fresh clone builds in CI and produces an installable debug APK.
 Acceptance: stable landmark tracking on both benchmark devices with measured
 frame rate and latency published in the repo.
 
-## v0.3.0 — Avatar driving
+## v0.3.0 — Emotion estimation
+
+- [x] Emotion estimator interface (label probabilities, valence, arousal,
+      confidence) with a transparent rule-based baseline
+- [x] Emotion readout in the debug overlay
+- [ ] Evaluate a learned emotion model against the baseline
+- [ ] Emotion timeline recording (on-device only, opt-in)
+
+## v0.4.0 — Speech recognition
+
+- [x] Speech engine interface (partial/final transcripts, on-device flag)
+- [ ] First engine implementation (platform recognizer vs bundled
+      on-device model — decision pending)
+- [ ] Microphone permission onboarding; transcript UI
+- [ ] Combined expression + speech event timeline
+
+## v0.5.0 — Avatar driving (GNM module)
 
 - [ ] Offline asset pipeline: GNM head -> blendshape-delta asset
       (68 OpenXR blendshapes, fp16), pinned version + SHA-256
@@ -40,7 +56,7 @@ Acceptance: avatar follows expression and head pose in real time;
 30 fps / <100 ms end-to-end latency verified or the measured numbers
 published with the bottleneck identified.
 
-## v0.4.0 — Capture and export
+## v0.6.0 — Capture and export
 
 - [ ] Record avatar video
 - [ ] Export OpenXR 68 blendshape curves (JSON/CSV) with timestamps
@@ -48,7 +64,7 @@ published with the bottleneck identified.
 
 Acceptance: exported curves re-import and reproduce the recorded performance.
 
-## v0.5.0 — Accuracy mode (conditional)
+## v0.7.0 — Accuracy mode (conditional)
 
 - [ ] Benchmark GNM Prediction GLR `edge_xxs` (33 MB) on benchmark devices
 - [ ] If frame rate allows: GLR-based dense-landmark solving mode

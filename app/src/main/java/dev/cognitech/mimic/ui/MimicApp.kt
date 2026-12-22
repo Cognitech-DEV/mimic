@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.cognitech.mimic.camera.CameraPreview
+import dev.cognitech.mimic.emotion.EmotionEstimate
+import dev.cognitech.mimic.emotion.RuleBasedEmotionEstimator
 import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 import dev.cognitech.mimic.tracking.TrackingResult
 
@@ -87,12 +89,15 @@ private fun TrackingScreen() {
     var windowStartMs by remember { mutableLongStateOf(0L) }
     var fps by remember { mutableStateOf(0f) }
     var avgInferenceMs by remember { mutableStateOf(0f) }
+    var emotion by remember { mutableStateOf<EmotionEstimate?>(null) }
+    val emotionEstimator = remember { RuleBasedEmotionEstimator() }
 
     val tracker = remember {
         MediaPipeFaceTracker(
             context = context,
             onResult = { result ->
                 latest = result
+                result.observation?.let { emotion = emotionEstimator.estimate(it.blendshapes) }
                 val now = android.os.SystemClock.uptimeMillis()
                 if (windowStartMs == 0L) windowStartMs = now
                 resultCount++
@@ -165,6 +170,16 @@ private fun TrackingScreen() {
                     "brow ${score("browInnerUp")}",
                 color = Color.White,
             )
+            emotion?.let { estimate ->
+                Text(
+                    "emotion ${estimate.topLabel} %.2f  valence %.2f  arousal %.2f".format(
+                        estimate.topProbability,
+                        estimate.valence,
+                        estimate.arousal,
+                    ),
+                    color = Color(0xFFB9F6CA),
+                )
+            }
             error?.let { Text("error: $it", color = Color(0xFFFF8A80)) }
         }
     }

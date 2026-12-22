@@ -6,10 +6,10 @@ Open-source, on-device Android app that drives a stylized 3D avatar head from
 your front camera in real time, built on Google's
 [GNM](https://github.com/google/GNM) (Generative aNthropometric Model).
 
-> **Status: pre-alpha.** Live front-camera face tracking works
-> (MediaPipe Face Landmarker, 478 landmarks + 52 blendshapes, debug
-> overlay); the GNM avatar renderer is next. See
-> [ROADMAP.md](ROADMAP.md). Nothing here is a finished product yet.
+> **Status: pre-alpha.** Live front-camera face tracking and baseline
+> emotion estimation work (debug overlay); speech recognition and the
+> GNM avatar renderer are next. See [ROADMAP.md](ROADMAP.md). Nothing
+> here is a finished product yet.
 
 Mimic is a [Cognitech](https://github.com/Cognitech-DEV) open-source asset:
 a public, installable demonstration of on-device digital-human technology,
