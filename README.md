@@ -1,5 +1,7 @@
 # Mimic
 
+[![CI](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml/badge.svg)](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml)
+
 Open-source, on-device Android app that drives a stylized 3D avatar head from
 your front camera in real time, built on Google's
 [GNM](https://github.com/google/GNM) (Generative aNthropometric Model).
