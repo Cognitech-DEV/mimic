@@ -112,3 +112,6 @@ never a rendered character.
 - Every cell reports all result dimensions (accuracy, speed, cost,
   robustness, latency-to-accuracy); bookkeeping logic Lean-verified
   in verification/.
+- Every experiment-group result is shared with Kiji when the group
+  finishes (matrix update + plot + verdict vs target), not batched
+  silently into the repo (Kiji, 2026-12-23).
