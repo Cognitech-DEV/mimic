@@ -348,6 +348,15 @@ Written for later paper drafting; dates are decision dates.
 - Rules added: fusion mandatory every group; RAVDESS develop /
   CREMA-D validate, cross-corpus gap always reported.
 
+## 2026-12-23 — GB cal fusion 75.4% (corrected)
+
+- Leakage corrected (in-fold feature selection, leave-self-out
+  calibration): face 64.4 / audio 51.9 / fusion w0.4 75.4%.
+  New best, gap 4.6pt. Cost: 1.63MB + enrollment vs logreg 17KB.
+- Data protocol formalized (docs/data-protocol.md): RAVDESS
+  research/calibration, CREMA-D frozen validation only.
+  Next: T2 temporal window; CREMA-D GLR extraction for validation.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
