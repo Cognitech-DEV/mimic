@@ -16,3 +16,7 @@ captures/
 *.tflite
 app/src/main/assets/models/
 .DS_Store
+
+# Harness data/fixtures: derived from CC BY-NC-SA dataset, local only
+harness/data/
+harness/fixtures/
