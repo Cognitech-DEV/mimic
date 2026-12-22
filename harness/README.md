@@ -30,6 +30,12 @@ dataset owners.
    compute-cost experiments. Results are recorded in
    `docs/engineering-plan.md`.
 
+7. `visualize_layers.py` - L1/L2 panel visualization on one frame
+   (landmarks by region, blendshapes, uncertainty, canonical
+   landmarks, Delaunay strain, Voronoi cells, iso-contours, symmetry
+   field). Output is derived data: local only, never committed.
+   See `results/layer-viz/README.md`.
+
 Run all scripts from this `harness/` directory; data and fixtures stay
 in the gitignored `data/` and `fixtures/` folders.
 
