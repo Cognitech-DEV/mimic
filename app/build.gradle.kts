@@ -1,3 +1,7 @@
+import File
+import URI
+import MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -72,8 +76,8 @@ val downloadFaceLandmarkerModel by tasks.registering {
     outputs.file(faceLandmarkerModel)
     doLast {
         val target = faceLandmarkerModel.asFile
-        fun sha256(file: java.io.File): String {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(8192)
                 while (true) {
@@ -86,7 +90,7 @@ val downloadFaceLandmarkerModel by tasks.registering {
         }
         if (!target.exists() || sha256(target) != expectedSha256) {
             target.parentFile.mkdirs()
-            java.net.URI(url).toURL().openStream().use { input ->
+            URI(url).toURL().openStream().use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
             val actual = sha256(target)
