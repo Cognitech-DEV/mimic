@@ -338,6 +338,16 @@ Written for later paper drafting; dates are decision dates.
   deployment estimates; closing the cross-corpus gap joins the
   research queue.
 
+## 2026-12-23 — M2 group: best corrected to 74.0%
+
+- logreg raw200 fusion 74.0% is current best (Pareto: 17KB,
+  0.028ms/clip, no calibration). GB needs calibration (+10-14pt),
+  logreg is hurt by it — classifier x calibration interaction.
+  GB cal fusion pending (host training slow). Report:
+  results/experiment-matrix/m2-report.md.
+- Rules added: fusion mandatory every group; RAVDESS develop /
+  CREMA-D validate, cross-corpus gap always reported.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

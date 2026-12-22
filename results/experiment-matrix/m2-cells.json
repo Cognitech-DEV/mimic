@@ -1,0 +1,72 @@
+[
+ {
+  "config": "logreg_raw",
+  "dims": 200,
+  "face": 61.04,
+  "fusion": 74.0,
+  "w": "w0.5",
+  "ms": 0.028,
+  "kb": 17.0,
+  "proto": "in-fold"
+ },
+ {
+  "config": "logreg_cal",
+  "dims": 200,
+  "face": 58.12,
+  "fusion": 72.9,
+  "w": "w0.5",
+  "ms": 0.025,
+  "kb": 17.0,
+  "proto": "in-fold"
+ },
+ {
+  "config": "logreg_cal",
+  "dims": 400,
+  "face": 61.04,
+  "fusion": 74.0,
+  "w": "w0.5",
+  "ms": 0.197,
+  "kb": 32.6,
+  "proto": "in-fold"
+ },
+ {
+  "config": "logreg_raw",
+  "dims": 100,
+  "face": 60.0,
+  "fusion": 70.0,
+  "w": "w0.6",
+  "ms": 0.016,
+  "kb": 9.2,
+  "proto": "in-fold"
+ },
+ {
+  "config": "gb_raw",
+  "dims": 100,
+  "face": 53.12,
+  "fusion": 63.5,
+  "w": "w0.4",
+  "ms": 6.615,
+  "kb": 2289.7,
+  "proto": "in-fold"
+ },
+ {
+  "config": "gb_cal",
+  "dims": 100,
+  "face": 63.54,
+  "fusion": null,
+  "w": "",
+  "ms": null,
+  "kb": null,
+  "proto": "global-sel (explore1)"
+ },
+ {
+  "config": "gb_cal",
+  "dims": 200,
+  "face": 66.67,
+  "fusion": null,
+  "w": "",
+  "ms": null,
+  "kb": null,
+  "proto": "global-sel (explore1)"
+ }
+]
