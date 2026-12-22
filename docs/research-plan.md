@@ -61,3 +61,11 @@ temporal, fusion, calibration theory) then one engineering group
 (preprocessing, solver, inference, pipeline), repeat. Final goal
 is high speed AND high accuracy jointly — Pareto frontier, not
 one at the expense of the other. Engineering cells E1-E7 in matrix.
+
+## Pair-completion decision rule (Kiji, 2026-12-23)
+Adoption / direction decisions are made only after BOTH groups of
+an academic+engineering pair complete, never after one side alone.
+A method that looks best after the academic group may be dominated
+once the engineering group lands (and vice versa); deciding early
+risks locking in a non-optimal path. Each pair ends with a joint
+Pareto review, then the next pair is designed.

@@ -125,3 +125,5 @@ never a rendered character.
   Cross-corpus gap is reported alongside LOAO, never hidden.
 - Self-evolution alternates academic and engineering groups;
   final goal high speed + high accuracy on Pareto frontier.
+- Decide adoption/direction only after an academic+engineering
+  pair both complete; never after one side alone (2026-12-23).
