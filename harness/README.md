@@ -39,6 +39,12 @@ dataset owners.
 Run all scripts from this `harness/` directory; data and fixtures stay
 in the gitignored `data/` and `fixtures/` folders.
 
+8. `download_cremad.py` + `extract_cremad.py` +
+   `validate_cross_corpus.py` - CREMA-D held-out validation:
+   download (git-lfs, AudioWAV+VideoFlash), extract blendshape
+   fixtures with crowd votes joined, freeze on RAVDESS and evaluate
+   cross-corpus on the shared 6 classes.
+
 ## Validation corpus
 
 Development uses RAVDESS (above). Held-out validation uses CREMA-D
