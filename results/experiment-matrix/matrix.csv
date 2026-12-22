@@ -1,0 +1,22 @@
+id,factor,level,status,loao_accuracy,cost_note
+R1,representation,MediaPipe blendshape 52,done,0.515,28.5ms/frame CPU
+R2,representation,GNM expression 200d,done,0.610,GLR 200ms + solve 122ms host
+R3,representation,GNM expression 100d,done,0.594,
+R4,representation,GNM expression 400d,done,0.575,overfit
+C1,calibration,none,done,0.610,
+C2,calibration,per-actor neutral subtract,done,0.594,hurts until identity fitted
+F1,fusion,face only,done,0.610,
+F2,fusion,face+audio w0.5,done,0.725,
+F3,fusion,face+audio w0.7,done,0.683,
+T1,temporal,3 frames mean+peak,done,0.610,
+T2,temporal,full window stats+ dynamics,pending,,needs GLR frame sequence cache
+L1,l2_features,head pose trajectory,pending,,solver v2 pose output
+L2,l2_features,gaze vector,pending,,MediaPipe iris path
+L3,l2_features,AU phase + strain/symmetry,pending,,L2 implementation
+S1,solver,identity fixed mean,done,0.610,reproj 10.7px
+S2,solver,per-person identity + pose,pending,,solver v2
+M1,classifier,logreg C0.5,done,0.610,
+M2,classifier,gradient boosting,running,,
+P1,precision,GLR fp16,done,,dev 0.03px
+P2,precision,GLR int8,done,,dev 1.26px not usable
+W1,window,face3s/audio4s late fusion,done,0.688,blendshape path

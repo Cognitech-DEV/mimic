@@ -275,6 +275,17 @@ Written for later paper drafting; dates are decision dates.
   a dedicated uncertainties field (z slot no longer borrowed);
   inference latency/fps exposed via SignalTiming/SyncHealth.
 
+## 2026-12-23 — 80% target and experiment matrix
+
+- Target set: >=80% fused LOAO accuracy, optimizing time and
+  accuracy jointly, exploratory research mode. Current best 72.5%
+  (GNM expression face + audio fusion w0.5). Input expansion comes
+  from the L1/L2 catalog: temporal dynamics, head pose, gaze, AU
+  phase, strain/symmetry, audio-visual sync.
+- Negative result: per-actor neutral calibration hurts expression
+  features (61.0 -> 59.4%) while identity is unfitted; revisit after
+  solver v2. Matrix in results/experiment-matrix/.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
