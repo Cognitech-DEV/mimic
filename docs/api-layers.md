@@ -39,9 +39,43 @@ L3 apps              emotion / lip reading / micro-expression / future modules
    by at least two apps, hides backend variance, and has stable
    semantics. Otherwise it stays inside the app.
 
-Every L2 signal carries a common header: `timestampMs`, `confidence`
+Every L2 signal carries a common header: timing (below), `confidence`
 (0..1), and `sourceId` (which backend/estimator produced it).
 Coordinate frames are fixed in the interface contract.
+
+## Timing and synchronization (decision 2026-12-23)
+
+Timestamps are a correctness contract, not metadata. A system that
+cannot state how its signals align in time is not usable for lip
+reading, AV synchrony, or micro-expression work.
+
+- Every L1/L2 signal carries `SignalTiming(captureStartNs,
+  captureEndNs, producedAtNs, sequence, captureClock, producedClock)`
+  (`base/SignalTiming.kt`). Capture is an interval (camera exposure,
+  audio frame span) on a monotonic clock, never wall clock, and is
+  never replaced by arrival/production time.
+- Clock domains are explicit (`ELAPSED_REALTIME`, `SENSOR_MONOTONIC`,
+  `AUDIO_MONOTONIC`). Production latency is defined only within one
+  domain; cross-domain values are reported as unknown, not faked.
+- Camera capture time comes from the sensor timestamp
+  (`ImageInfo.timestamp`), audio frame end from
+  `AudioRecord.getTimestamp(TIMEBASE_MONOTONIC)` mapped by frame
+  position; the audio frame covers the preceding 32 ms.
+- Windowed L2 signals declare the input interval actually used and
+  the decision time. Multi-input L2 signals emit an
+  `AlignmentReport`: per-stream measured skew, worst skew, and
+  whether all inputs were inside tolerance. Skew beyond tolerance
+  degrades confidence; alignment is never assumed zero.
+- Aligned queries (`alignAt`, NEAREST or HOLD_LAST policies) return
+  the sample plus its measured skew, or nothing outside tolerance.
+- Per-stream `SyncHealth` (median interval, jitter, dropped estimate
+  from sequence gaps, mean latency) is observable for benchmark
+  gates and reliability weighting.
+- Known limitation: sensor/audio clock offset against
+  elapsed-realtime is device-dependent and not yet calibrated;
+  cross-stream skew figures are therefore estimates until the
+  on-device offset calibration lands. Sequence gaps and jitter are
+  exact regardless.
 
 ## L1 face measurement (`FacePerceptionSource`)
 
@@ -57,7 +91,7 @@ hasLandmarkUncertainty)`.
 | landmarks | 478 normalized xyz, incl. 10 iris points (center + 4 contour per eye) | ✅ |
 | blendshapes | 52 channels 0..1 (groups below) | ✅ |
 | transformationMatrix | 4x4 head-pose matrix; field defined, output not yet enabled (always null) | 🟡 enable flag |
-| inference time | present in `TrackingResult`, not in `FaceObservation` | 🟡 small interface change |
+| inference time | `SignalTiming` capture/production timestamps on every observation; latency derived within a clock domain | ✅ |
 | frame rate | CameraX latest-frame backpressure; device/delegate dependent | ✅ (device numbers pending) |
 
 52 blendshape groups: `_neutral` (1); brow (5: browDown L/R,
@@ -74,7 +108,7 @@ mouthStretch L/R, mouthUpperUp L/R); nose (2: noseSneer L/R).
 | Signal | Spec | Status |
 |---|---|---|
 | landmarks | 729 2D points, normalized xy; region distribution below | ✅ synchronous inference wired |
-| uncertainty | per-point variance, currently carried in the landmarks z slot (borrowed semantics, to be formalized) | ✅/🟡 |
+| uncertainty | per-point variance in the dedicated `uncertainties` field (formalized 2026-12-23; never encoded into coordinates) | ✅ |
 | precision | fp32/fp16/int8 runtime switch, fp16 default; GPU toggle default off | ✅ |
 | blendshapes | empty map until expression fitting lands | 🔵 |
 | head pose | no direct output; from solver fitting | 🔵 |
@@ -281,15 +315,23 @@ noise floor, fp16 precision. Recorded as exploration in
 
 Audio L1/L2 are face-backend independent.
 
-## Open questions
+## Resolved questions (2026-12-23)
 
-1. ExpressionCoefficients (383) classified as L2 (proposed) or L1?
-2. L2 interface shape: one Source interface per signal, or a unified
-   `DerivedSignalSource<T>` with type registration?
-3. Do event signals (blink, voiced segments, micro-expression) share
-   the frame-stream subscription mechanism?
-4. Calibration state (personal baseline, gaze calibration) held by an
-   L2 service (proposed) or per app?
-5. Formalize GLR variance out of the landmarks z slot into its own
-   field (proposed)?
-6. Expose inference time / actual fps in L1 observations?
+1. ExpressionCoefficients (383) are **L2**: solver-derived under
+   regularization/locking assumptions, not raw measurement.
+2. L2 interface shape is **hybrid**: one strongly-typed Source per
+   signal family, a common signal header (timing/confidence/source),
+   and a registry for capability discovery.
+3. Event and frame-stream signals share **one subscription
+   mechanism with two payload contracts**: sampled signals vs
+   interval events (onset/offset/duration); events are never forced
+   onto a frame grid.
+4. Calibration state is held by **L2 services** (personal baseline,
+   gaze calibration; versioned profiles), read-only for apps;
+   app-specific thresholds stay in apps.
+5. GLR variance is a **dedicated `uncertainties` field**, formalized
+   before more consumers appeared; landmark z is never borrowed.
+6. Inference time and frame rate are **exposed**: per-observation
+   latency via `SignalTiming`, aggregate fps/drops via `SyncHealth`.
+7. Timing/synchronization model as specified above; synchronization
+   results are part of L2 output contracts.

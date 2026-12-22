@@ -2,6 +2,7 @@ package dev.cognitech.mimic.base
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.tracking.FaceObservation
 import org.tensorflow.lite.Interpreter
@@ -38,6 +39,7 @@ class GnmGlrFaceSource(
     )
 
     private var listener: ((FaceObservation) -> Unit)? = null
+    private var sequence: Long = 0
     private var interpreter: Interpreter? = null
     private var gpuDelegate: GpuDelegate? = null
 
@@ -69,7 +71,7 @@ class GnmGlrFaceSource(
     }
 
     /** Submit one upright front-camera frame; runs synchronously. */
-    fun onFrame(bitmap: Bitmap, timestampMs: Long) {
+    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) {
         val itp = interpreter ?: return
         val scaled = Bitmap.createScaledBitmap(bitmap, INPUT, INPUT, true)
         val input = ByteBuffer.allocateDirect(INPUT * INPUT * 3)
@@ -89,13 +91,27 @@ class GnmGlrFaceSource(
             mapOf(0 to landmarks, 1 to variances),
         )
         val flat = FloatArray(729 * 3)
+        val uncertainties = FloatArray(729)
         for (i in 0 until 729) {
             flat[i * 3] = landmarks[0][i][0] / INPUT
             flat[i * 3 + 1] = landmarks[0][i][1] / INPUT
-            flat[i * 3 + 2] = variances[0][i][0]
+            flat[i * 3 + 2] = 0f // GLR is 2D; variance is not depth.
+            uncertainties[i] = variances[0][i][0]
         }
+        val captureNs = if (captureTimestampNs > 0) captureTimestampNs
+            else timestampMs * 1_000_000
         listener?.invoke(
-            FaceObservation(timestampMs, flat, emptyMap(), null),
+            FaceObservation(
+                timestampMs, flat, emptyMap(), null,
+                uncertainties = uncertainties,
+                timing = SignalTiming(
+                    captureStartNs = captureNs,
+                    captureEndNs = captureNs,
+                    producedAtNs = SystemClock.elapsedRealtimeNanos(),
+                    sequence = sequence++,
+                    captureClock = ClockDomain.SENSOR_MONOTONIC,
+                ),
+            ),
         )
     }
 

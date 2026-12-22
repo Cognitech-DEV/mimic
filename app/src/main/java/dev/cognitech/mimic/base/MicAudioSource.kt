@@ -3,6 +3,7 @@ package dev.cognitech.mimic.base
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.SystemClock
 import kotlin.concurrent.thread
@@ -40,6 +41,9 @@ class MicAudioSource : AudioPerceptionSource {
             }
             val noise = AudioFeatures.NoiseFloor()
             val buf = FloatArray(AudioFeatures.FRAME)
+            var sequence = 0L
+            var totalFrames = 0L
+            val audioTs = AudioTimestamp()
             record.startRecording()
             while (running) {
                 var read = 0
@@ -49,8 +53,33 @@ class MicAudioSource : AudioPerceptionSource {
                     read += n
                 }
                 if (read < buf.size) break
+                totalFrames += read
                 noise.update(buf)
-                listener(AudioFeatures.extract(buf, SystemClock.uptimeMillis(), noise.db))
+                // Map the frame end onto the monotonic clock via the
+                // hardware timestamp when available; the frame covers
+                // the preceding 32 ms, it is not an instant at read time.
+                val frameNs = AudioFeatures.FRAME * 1_000_000_000L / AudioFeatures.SAMPLE_RATE
+                val endNs = if (record.getTimestamp(audioTs, AudioRecord.TIMEBASE_MONOTONIC)
+                        == AudioRecord.SUCCESS
+                ) {
+                    audioTs.nanoTime +
+                        (totalFrames - audioTs.framePosition) * 1_000_000_000L /
+                        AudioFeatures.SAMPLE_RATE
+                } else {
+                    SystemClock.elapsedRealtimeNanos()
+                }
+                val timing = SignalTiming(
+                    captureStartNs = endNs - frameNs,
+                    captureEndNs = endNs,
+                    producedAtNs = SystemClock.elapsedRealtimeNanos(),
+                    sequence = sequence++,
+                    captureClock = ClockDomain.AUDIO_MONOTONIC,
+                )
+                listener(
+                    AudioFeatures.extract(
+                        buf, SystemClock.uptimeMillis(), noise.db, timing,
+                    ),
+                )
             }
             record.stop(); record.release()
         }

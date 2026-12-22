@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import dev.cognitech.mimic.base.ClockDomain
+import dev.cognitech.mimic.base.SignalTiming
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -33,6 +35,9 @@ class MediaPipeFaceTracker(
 ) {
     private var landmarker: FaceLandmarker? = null
     private var submitTimeMs: Long = 0L
+    private var sequence: Long = 0
+    /** timestampMs -> sensor capture timestamp ns, for result timing. */
+    private val pendingCaptureNs = mutableMapOf<Long, Long>()
     private var inputWidth: Int = 0
     private var inputHeight: Int = 0
 
@@ -69,9 +74,17 @@ class MediaPipeFaceTracker(
     }
 
     /** Submit one upright, mirrored front-camera frame. Drops are handled by LIVE_STREAM. */
-    fun onFrame(bitmap: Bitmap, timestampMs: Long) {
+    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) {
         val lm = landmarker ?: return
         submitTimeMs = SystemClock.uptimeMillis()
+        if (captureTimestampNs > 0) {
+            synchronized(pendingCaptureNs) {
+                pendingCaptureNs[timestampMs] = captureTimestampNs
+                if (pendingCaptureNs.size > 64) {
+                    pendingCaptureNs.remove(pendingCaptureNs.keys.first())
+                }
+            }
+        }
         inputWidth = bitmap.width
         inputHeight = bitmap.height
         val mpImage = BitmapImageBuilder(bitmap).build()
@@ -107,6 +120,17 @@ class MediaPipeFaceTracker(
                     landmarks = flat,
                     blendshapes = blendshapes,
                     transformationMatrix = null,
+                    timing = synchronized(pendingCaptureNs) {
+                        pendingCaptureNs.remove(result.timestampMs())
+                    }?.let { captureNs ->
+                        SignalTiming(
+                            captureStartNs = captureNs,
+                            captureEndNs = captureNs,
+                            producedAtNs = SystemClock.elapsedRealtimeNanos(),
+                            sequence = sequence++,
+                            captureClock = ClockDomain.SENSOR_MONOTONIC,
+                        )
+                    },
                 ),
                 inferenceMs = inferenceMs,
                 inputWidth = inputWidth,

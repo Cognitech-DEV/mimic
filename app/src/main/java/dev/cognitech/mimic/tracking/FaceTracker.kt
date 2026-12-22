@@ -1,5 +1,7 @@
 package dev.cognitech.mimic.tracking
 
+import dev.cognitech.mimic.base.SignalTiming
+
 /**
  * Raw per-frame face observation, independent of the tracking backend.
  * The first implementation wraps MediaPipe Face Landmarker; a GNM
@@ -13,6 +15,11 @@ data class FaceObservation(
     val blendshapes: Map<String, Float>,
     /** 4x4 facial transformation matrix, row-major, if available. */
     val transformationMatrix: FloatArray?,
+    /** Per-landmark uncertainty (GLR variance); null when not emitted.
+     *  Never encoded into landmark coordinates. */
+    val uncertainties: FloatArray? = null,
+    /** Capture/production timing; see base.SignalTiming. */
+    val timing: SignalTiming? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

@@ -145,7 +145,9 @@ private fun TrackingScreen() {
     Box(modifier = Modifier.fillMaxSize()) {
         CameraPreview(
             modifier = Modifier.fillMaxSize(),
-            onFrame = { bitmap, timestampMs -> tracker.onFrame(bitmap, timestampMs) },
+            onFrame = { bitmap, timestampMs, captureNs ->
+                    tracker.onFrame(bitmap, timestampMs, captureNs)
+                },
         )
 
         // Landmark overlay. Coordinates are normalized in the analysis

@@ -35,7 +35,8 @@ class MediaPipeFaceSource(
     }
 
     /** Camera frames are pushed by the camera layer (CameraX analyzer). */
-    fun onFrame(bitmap: Bitmap, timestampMs: Long) = tracker.onFrame(bitmap, timestampMs)
+    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) =
+        tracker.onFrame(bitmap, timestampMs, captureTimestampNs)
 
     override fun stop() {
         listener = null

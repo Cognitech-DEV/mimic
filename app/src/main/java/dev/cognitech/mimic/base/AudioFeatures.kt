@@ -17,7 +17,12 @@ object AudioFeatures {
     const val SAMPLE_RATE = 16000
     const val FRAME = 512
 
-    fun extract(samples: FloatArray, timestampMs: Long, noiseFloorDb: Float): AudioFrame {
+    fun extract(
+        samples: FloatArray,
+        timestampMs: Long,
+        noiseFloorDb: Float,
+        timing: SignalTiming? = null,
+    ): AudioFrame {
         val rms = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size).toFloat()
         val db = 20f * log10(rms.coerceAtLeast(1e-6f))
         val voiced = db > noiseFloorDb + 12f && rms > 0.003f
@@ -32,6 +37,7 @@ object AudioFeatures {
             spectralCentroidHz = centroid,
             mfcc = mfcc(mag),
             quality = ((db - noiseFloorDb) / 30f).coerceIn(0f, 1f),
+            timing = timing,
         )
     }
 

@@ -45,6 +45,8 @@ data class AudioFrame(
     val mfcc: FloatArray,
     /** 0..1 signal quality (SNR estimate). */
     val quality: Float,
+    /** Capture/production timing; see SignalTiming. */
+    val timing: SignalTiming? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is AudioFrame && timestampMs == other.timestampMs &&

@@ -236,6 +236,18 @@ Written for later paper drafting; dates are decision dates.
   by the base; emotion estimates are L3 outputs; pupil diameter is
   unobservable on both backends; no deception claims.
 
+## 2026-12-23 — GLR expression solver
+
+- Solver: alternating similarity transform + ridge expression fit
+  (350 free dims, tongue/iris locked, variance-weighted). First
+  version had a y-axis sign error (model y-up vs image y-down);
+  reprojection 84.7 -> 10.7 px after fix. Remaining error: identity
+  unfitted, weak perspective, center crop vs ROI.
+- Conclusion: fitted GNM expression beats blendshapes for emotion
+  (61.0% vs 51.5% LOAO at 200 dims; FEAR 28/64 vs 1/64). The dense
+  representation justification is empirical now, pending on-device
+  fps. Solver v2: per-person identity + full pose.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

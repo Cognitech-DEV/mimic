@@ -29,7 +29,8 @@ import java.util.concurrent.Executors
 @Composable
 fun CameraPreview(
     modifier: Modifier = Modifier,
-    onFrame: (Bitmap, Long) -> Unit,
+    /** bitmap, uptime-ms timestamp, sensor capture timestamp ns. */
+    onFrame: (Bitmap, Long, Long) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -70,7 +71,7 @@ fun CameraPreview(
                     try {
                         val bitmap = imageProxy.toBitmap()
                         val upright = rotateAndMirror(bitmap, imageProxy.imageInfo.rotationDegrees)
-                        onFrame(upright, SystemClock.uptimeMillis())
+                        onFrame(upright, SystemClock.uptimeMillis(), imageProxy.imageInfo.timestamp)
                     } finally {
                         imageProxy.close()
                     }
