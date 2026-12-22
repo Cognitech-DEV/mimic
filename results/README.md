@@ -11,5 +11,5 @@ evaluation only; only aggregate statistics derived from it are kept.
 - `glr-precision/` — GNM GLR edge_xxs weight-only quantization
   (fp32/fp16/int8 per-channel) size, latency, landmark deviation.
 
-Scripts live in `../harness/`. Numbers are acted-emotion relative
+Process and reasoning: `DECISIONS.md`. Scripts live in `../harness/`. Numbers are acted-emotion relative
 baselines, not real-world accuracy claims.

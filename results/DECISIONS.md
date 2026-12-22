@@ -1,0 +1,132 @@
+# Process and decision log
+
+Why each step was taken, what was decided, and what was concluded.
+Written for later paper drafting; dates are decision dates.
+
+## 2026-12-22 — Project framing
+
+- Question: can Google GNM run as an Android app from the phone camera?
+- Finding: GNM is a parametric 3D human model (identity 253-D,
+  expression 383-D), not a camera tracker. The camera-facing part is
+  GNM Prediction GLR (729 dense landmarks + uncertainty); the shape
+  model itself never sees the camera.
+- Decision: build an open-source Android app (Cognitech asset, Apache
+  2.0, CI-built APK) instead of a one-off demo. Initial avatar framing
+  was dropped the same day (see below).
+
+## 2026-12-22 — No avatar; GNM as perception layer
+
+- Correction by project owner: the goal was finer landmarks from the
+  camera, not a rendered avatar.
+- Decision: avatar rendering is an explicit non-goal. GNM's role is
+  perception + expression representation. MediaPipe Face Landmarker
+  (478 landmarks, 52 blendshapes, 3.76 MB, phone-real-time by design)
+  is the current backend; GLR edge_xxs (~33 MB, phone fps unverified)
+  is the candidate accuracy backend, benchmark-gated (>=10 fps
+  sustained on mid-range, else keyframe-only or dropped).
+- Minimal-stack decision: GLR edge_xxs only (not vit_large ~1.6 GB,
+  not GMR ~1.9 GB, not cloud fitter); GNM shape used as expression
+  parameter space only (no mesh/texture/teeth/tongue geometry);
+  unobservable dimensions (tongue 32, iris 1) locked.
+
+## 2026-12-22 — Multi-module apps; voice is SER, not STT
+
+- Apps: (1) expression -> hidden-emotion recognition, (2) voice,
+  (3) reserved interfaces. Voice was corrected from speech-to-text to
+  speech emotion recognition: timbre/pitch/voice-quality features.
+- Theory basis: arousal is carried by physically direct acoustic cues
+  (F0, energy, rate) and is reliable from voice; valence depends on
+  timbre/spectral detail (spectral balance, formant position,
+  intensity variation) and is weak from audio alone. Face is the
+  valence-strong modality, voice the arousal-strong one.
+- Decision: dimensional weighted fusion (valence face 0.7/voice 0.3,
+  arousal voice 0.65/face 0.35 initial), reliability-modulated,
+  log-linear label pooling. Engineering route (eGeMAPS-style features)
+  as base; pretrained model route (emotion2vec, +13 pt on IEMOCAP at
+  ~90M params) as A/B upgrade. Voiceprint used only for per-speaker
+  baseline normalization, never identification.
+
+## 2026-12-22/23 — Evaluation harness before features
+
+- Decision: closed-loop harness on public labeled AV data (RAVDESS,
+  8 actors, 480 clips, filename = ground-truth emotion) before
+  building more features. Labels are human ground truth; MediaPipe
+  outputs measurements, not emotion — the emotion mapping is ours.
+- License constraint: RAVDESS is CC BY-NC-SA; data and derived
+  fixtures stay local, never committed or shipped. Trained-weight
+  distributability under Apache 2.0 is unresolved and blocks shipping
+  learned weights.
+- Results (emotion-loao/): rule weights 33.5% raw, 35.8% with
+  per-actor neutral calibration, 51.5% calibrated logistic regression
+  LOAO. Calibration alone compresses toward NEUTRAL because the rule
+  weights were written for the uncalibrated distribution — calibration
+  and classifier must be designed together.
+- FEAR/SAD are nearly invisible in face blendshapes (1/64, 9/64) but
+  present in voice (31/64, 30/64); fusion reaches 70.0%. This
+  validates the modality division of labor empirically.
+
+## 2026-12-23 — Calibration and cold start
+
+- Question: do baselines/weights from acted data generalize? Answer:
+  the calibration mechanism transfers (per-person adaptive), tuned
+  weights do not. Method: leave-one-actor-out validation, simple
+  rounded weights, per-actor neutral baseline.
+- Logic simulation found three defects in the first design:
+  expressive-face deadlock (gate never opens), angry-resting-face
+  permanent voice-only, sustained expression absorbed into baseline.
+  Fixes: gate on voice arousal + feature stability, per-feature
+  convergence, percentile (p10-p20) baseline, explicit-calibration
+  fallback after 60 s. Supported by FACS practice (neutral baseline
+  required before scoring) and SER speaker-normalization literature.
+- Cold start: face reliability = visibility x calibration convergence;
+  voice carries the estimate until the face baseline converges.
+
+## 2026-12-23 — Window and fusion sweep
+
+- Question: optimal sliding-window lengths and fusion scheme in the
+  time dimension. Trailing-window LOAO simulation, windows 0.5-4 s.
+- Conclusions (window-fusion/): face accuracy rises monotonically to
+  3 s then flattens; short audio windows are nearly unusable (28% at
+  0.5 s) and trailing windows include sentence-final silence, so
+  runtime audio windows must be VAD-aligned to voiced segments. Best
+  late fusion face 3 s x audio 4 s = 68.8%; matched 2 s = 64.8%
+  latency tradeoff. Late fusion preferred over early concat (equal
+  accuracy, modular, graceful single-modality degradation). Window
+  length costs decision latency, not compute, if rolling statistics
+  are incremental.
+
+## 2026-12-23 — Perception-base architecture
+
+- Decision: camera -> FacePerceptionSource and mic ->
+  AudioPerceptionSource are the generic base; apps (1 emotion,
+  2 lip reading, 3 future modules) consume base interfaces only.
+  FaceLandmarker is MediaPipe, not GNM; GNM enters only as a second
+  backend behind the same interface. Windowing/calibration/fusion are
+  app policy. Lip reading adds a requirement: benchmark must include
+  lip-region landmark accuracy and frame-rate stability.
+- v0.4 implemented the audio base (16 kHz, VAD, F0/energy/centroid/
+  MFCC) and windowed dual-modal emotion fusion in the app.
+
+## 2026-12-23 — GLR precision (fp16/int8)
+
+- Question: convert GLR to fp16/fp8/int8, runtime-switchable, and
+  benchmark. Correction: fp8 has no LiteRT Android runtime path
+  (simulation only). Official GLR release is a fp32 TFLite binary
+  (SHA-verified), so standard PTQ converters cannot be used;
+  weight-only flatbuffer surgery instead.
+- Conclusions (glr-precision/): fp16 halves size (16.8 MB) with
+  negligible landmark deviation (0.03 px mean) — usable now. Int8
+  quarters size (8.9 MB) but deviation is material even per-channel
+  (1.26 px mean) — needs activation calibration, QAT, or mixed
+  precision. CPU latency unchanged (dequant + fp32 compute); real
+  acceleration requires GPU fp16 delegate or quantized kernels,
+  measured on device.
+
+## Open questions
+
+- Learned-weight license/data source (RAVDESS-trained weights).
+- GLR on-device fps/thermal (replace vs augment vs drop MediaPipe).
+- Mixed-precision int8 (sensitive layers in fp16) deviation budget.
+- Real-world (spontaneous, Japanese display rules) validation vs
+  acted-corpus baselines.
+- Lip-reading accuracy of MediaPipe vs GLR lip landmarks.
