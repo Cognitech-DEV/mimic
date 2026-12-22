@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.jks
+*.keystore
+keystore.properties
+captures/
+.externalNativeBuild/
+.cxx/
+# Model assets are fetched, never committed
+*.npz
+*.task
+*.tflite
+app/src/main/assets/models/
+.DS_Store

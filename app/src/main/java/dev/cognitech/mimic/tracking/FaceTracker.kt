@@ -1,0 +1,37 @@
+package dev.cognitech.mimic.tracking
+
+/**
+ * Raw per-frame face observation, independent of the tracking backend.
+ * The first implementation wraps MediaPipe Face Landmarker; a GNM
+ * Prediction GLR implementation may follow (see ROADMAP v0.5.0).
+ */
+data class FaceObservation(
+    val timestampMs: Long,
+    /** Normalized 3D landmarks, xyz triplets. MediaPipe emits 478 points. */
+    val landmarks: FloatArray,
+    /** Blendshape scores by name (MediaPipe emits 52 ARKit-style shapes). */
+    val blendshapes: Map<String, Float>,
+    /** 4x4 facial transformation matrix, row-major, if available. */
+    val transformationMatrix: FloatArray?,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is FaceObservation) return false
+        return timestampMs == other.timestampMs &&
+            landmarks.contentEquals(other.landmarks) &&
+            blendshapes == other.blendshapes
+    }
+
+    override fun hashCode(): Int {
+        var result = timestampMs.hashCode()
+        result = 31 * result + landmarks.contentHashCode()
+        result = 31 * result + blendshapes.hashCode()
+        return result
+    }
+}
+
+interface FaceTracker {
+    fun start(listener: (FaceObservation) -> Unit)
+    fun stop()
+    fun close()
+}
