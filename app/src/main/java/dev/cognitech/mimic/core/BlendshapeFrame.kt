@@ -1,43 +1,46 @@
 package dev.cognitech.mimic.core
 
 /**
- * One frame of avatar-driving data: the 68 OpenXR blendshape weights plus
- * head pose. This is the contract between the solver, the renderer, and
- * the export formats (JSON/CSV curves).
+ * One frame of fitted GNM expression parameters plus head pose. This is
+ * the contract between the expression solver and interpretation modules
+ * (emotion estimation, session export). Coefficients are in GNM
+ * expression space (383 dimensions); dimensions a front camera cannot
+ * observe (tongue, iris) are locked to zero by the solver.
  */
-data class BlendshapeFrame(
+data class ExpressionFrame(
     val timestampMs: Long,
-    /** 68 weights in OpenXR blendshape order, nominally in [0, 1]. */
-    val weights: FloatArray,
+    /** GNM expression coefficients, nominally in [-3, 3]. */
+    val coefficients: FloatArray,
     val headPose: HeadPose,
 ) {
     init {
-        require(weights.size == OPENXR_BLENDSHAPE_COUNT) {
-            "expected $OPENXR_BLENDSHAPE_COUNT blendshape weights, got ${weights.size}"
+        require(coefficients.size == GNM_EXPRESSION_DIMENSIONS) {
+            "expected $GNM_EXPRESSION_DIMENSIONS expression coefficients, " +
+                "got ${coefficients.size}"
         }
     }
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (other !is BlendshapeFrame) return false
+        if (other !is ExpressionFrame) return false
         return timestampMs == other.timestampMs &&
-            weights.contentEquals(other.weights) &&
+            coefficients.contentEquals(other.coefficients) &&
             headPose == other.headPose
     }
 
     override fun hashCode(): Int {
         var result = timestampMs.hashCode()
-        result = 31 * result + weights.contentHashCode()
+        result = 31 * result + coefficients.contentHashCode()
         result = 31 * result + headPose.hashCode()
         return result
     }
 
     companion object {
-        const val OPENXR_BLENDSHAPE_COUNT = 68
+        const val GNM_EXPRESSION_DIMENSIONS = 383
 
-        fun neutral(timestampMs: Long): BlendshapeFrame = BlendshapeFrame(
+        fun neutral(timestampMs: Long): ExpressionFrame = ExpressionFrame(
             timestampMs = timestampMs,
-            weights = FloatArray(OPENXR_BLENDSHAPE_COUNT),
+            coefficients = FloatArray(GNM_EXPRESSION_DIMENSIONS),
             headPose = HeadPose.IDENTITY,
         )
     }

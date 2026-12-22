@@ -1,6 +1,6 @@
 package dev.cognitech.mimic.solver
 
-import dev.cognitech.mimic.core.BlendshapeFrame
+import dev.cognitech.mimic.core.ExpressionFrame
 import dev.cognitech.mimic.tracking.FaceObservation
 
 /**
@@ -13,5 +13,5 @@ interface ExpressionSolver {
     /** Capture the user's neutral expression as the zero point. */
     fun calibrateNeutral(observation: FaceObservation)
 
-    fun solve(observation: FaceObservation): BlendshapeFrame
+    fun solve(observation: FaceObservation): ExpressionFrame
 }

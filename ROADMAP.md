@@ -45,17 +45,23 @@ frame rate and latency published in the repo.
 
 ## v0.5.0 — GNM perception path
 
-- [ ] Benchmark GNM Prediction GLR `edge_xxs` (729 dense landmarks,
-      ~33 MB) on benchmark devices: frame rate, latency, thermals
-- [ ] Expression fitting: dense landmarks -> GNM expression parameters
-      (identity separated; unobservable dimensions locked)
-- [ ] Emotion estimator input switched from 52 blendshapes to GNM
-      expression features; A/B against the MediaPipe path
-- [ ] Decision recorded with measurements: GLR replaces, augments
-      (keyframes/calibration), or is dropped
+Plan: [docs/engineering-plan.md](docs/engineering-plan.md).
 
-Acceptance: measured numbers published; emotion quality compared on the
-same recorded sessions for both perception paths.
+- [ ] Benchmark GNM Prediction GLR `edge_xxs` (729 dense landmarks,
+      ~33 MB fp32) on flagship + mid-range: fps, latency, thermals.
+      Gate: sustained >=10 fps on mid-range, else keyframe-only
+- [ ] Expression fitting: variance-weighted solve to GNM expression
+      parameters; tongue/iris dims locked; identity fixed, not per-frame
+- [ ] Expression reduction (PCA energy truncation / FACS mapping),
+      accepted only if emotion A/B does not degrade
+- [ ] Emotion A/B on identical recorded sessions: MediaPipe path vs
+      GNM path, numbers published either way
+- [ ] PTQ quantization fp16 then int8 (official model is fp32 only);
+      landmark-error and fps deltas published. Distillation deferred
+      (requires own training)
+
+Acceptance: decision recorded with measurements — GLR replaces,
+augments, or is dropped.
 
 ## v0.6.0 — Session timeline and export
 

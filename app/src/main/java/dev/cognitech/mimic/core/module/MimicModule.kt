@@ -2,8 +2,8 @@ package dev.cognitech.mimic.core.module
 
 /**
  * A Mimic capability module. The app is a set of on-device perception
- * modules (face tracking, emotion estimation, speech recognition, avatar
- * rendering, ...) coordinated through [ModuleEvent]s. New capabilities are
+ * modules (face tracking, emotion estimation, speech recognition, ...)
+ * coordinated through [ModuleEvent]s. New capabilities are
  * added by implementing this interface and registering in the app graph;
  * modules must not depend on each other's implementations.
  */
