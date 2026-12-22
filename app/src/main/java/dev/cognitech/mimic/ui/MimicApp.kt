@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.cognitech.mimic.camera.CameraPreview
 import dev.cognitech.mimic.emotion.EmotionEstimate
-import dev.cognitech.mimic.emotion.RuleBasedEmotionEstimator
+import dev.cognitech.mimic.base.MicAudioSource
+import dev.cognitech.mimic.emotion.WindowedEmotionEngine
 import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 import dev.cognitech.mimic.tracking.TrackingResult
 
@@ -48,11 +49,11 @@ fun MimicApp() {
                 )
             }
             val permissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission(),
-            ) { granted -> hasPermission = granted }
+                ActivityResultContracts.RequestMultiplePermissions(),
+            ) { grants -> hasPermission = grants[Manifest.permission.CAMERA] == true }
 
             LaunchedEffect(Unit) {
-                if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+                if (!hasPermission) permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
             }
 
             if (hasPermission) {
@@ -67,11 +68,12 @@ fun MimicApp() {
                 ) {
                     Text("Mimic", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Camera permission is required. Frames are processed " +
-                            "entirely on this device and never stored or uploaded.",
+                        "Camera and microphone permissions power on-device perception. " +
+                            "Frames and audio are processed entirely on this device " +
+                            "and never stored or uploaded.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                    Button(onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }) {
                         Text("Grant camera permission")
                     }
                 }
@@ -90,14 +92,17 @@ private fun TrackingScreen() {
     var fps by remember { mutableStateOf(0f) }
     var avgInferenceMs by remember { mutableStateOf(0f) }
     var emotion by remember { mutableStateOf<EmotionEstimate?>(null) }
-    val emotionEstimator = remember { RuleBasedEmotionEstimator() }
+    val emotionEngine = remember { WindowedEmotionEngine() }
 
     val tracker = remember {
         MediaPipeFaceTracker(
             context = context,
             onResult = { result ->
                 latest = result
-                result.observation?.let { emotion = emotionEstimator.estimate(it.blendshapes) }
+                result.observation?.let { obs ->
+                    emotionEngine.onFace(obs)
+                    emotion = emotionEngine.estimate(obs.timestampMs)
+                }
                 val now = android.os.SystemClock.uptimeMillis()
                 if (windowStartMs == 0L) windowStartMs = now
                 resultCount++
@@ -116,8 +121,15 @@ private fun TrackingScreen() {
             onError = { message -> error = message },
         )
     }
+    // Voice base stream: starts only if RECORD_AUDIO is already granted;
+    // emotion degrades to face-only otherwise.
+    val mic = remember { MicAudioSource() }
     DisposableEffect(Unit) {
-        onDispose { tracker.close() }
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) mic.start { frame -> emotionEngine.onAudio(frame) }
+        onDispose { mic.close(); tracker.close() }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
