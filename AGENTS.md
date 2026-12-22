@@ -115,3 +115,11 @@ never a rendered character.
 - Every experiment-group result is shared with Kiji when the group
   finishes (matrix update + plot + verdict vs target), not batched
   silently into the repo (Kiji, 2026-12-23).
+- Fusion is mandatory in every experiment group: report face-only,
+  audio-only and fused (log-linear, weight sweep) — a face-only
+  number alone is incomplete (Kiji, 2026-12-23).
+- Research/calibration data and validation data stay separate:
+  develop and tune on RAVDESS, validate frozen configurations on
+  CREMA-D held-out (results/cross-corpus/). Every adopted
+  configuration gets a cross-corpus number before it is claimed.
+  Cross-corpus gap is reported alongside LOAO, never hidden.
