@@ -132,3 +132,30 @@ fused), not fixed by fiat.
 Speaker baseline normalization is required (timbre/pitch differ by
 person); voice characteristics are used only for normalization, never
 for speaker identification.
+
+## Window and fusion experiments (RAVDESS 8 actors, LOAO)
+
+Trailing-window simulation (decision at clip end with W seconds of
+history), per-actor baseline calibration, logistic regression:
+
+- Face only: 0.5s 52.9% -> 2s 59.0% -> 3s 60.8% -> 4s 61.7%
+  (mean+peak window features)
+- Audio only: 0.5s 28.1% -> 1.5s 40.4% -> 4s 44.0%; short windows are
+  nearly unusable and trailing windows include sentence-final silence,
+  so runtime audio windows must be VAD-aligned to voiced segments.
+- Late fusion (log-linear 0.7 face / 0.3 audio) beats early concat on
+  modularity at equal accuracy; best face 3s x audio 4s = 68.8%
+  (FEAR 31/64, SAD 40/64); matched 2s windows = 64.8% latency tradeoff.
+- Audio rescues FEAR/SAD: audio-only FEAR 31/64, SAD 30/64 vs face-only
+  1/64 and 9/64 (full-clip features).
+- Cost: face feature extraction measured 28.5 ms/frame CPU (15 fps);
+  window length adds decision latency, not compute, if rolling
+  statistics are maintained incrementally. Naive recomputation scales
+  linearly with window and must not be used.
+
+Runtime design: asynchronous dual windows (face 2-3s, audio 3-4s
+VAD-aligned), 0.25s decision stride, ring buffers with incremental
+mean/peak statistics, per-modality reliability (face visibility x
+calibration convergence; audio SNR/voiced ratio) modulating fusion
+weights, progressive cold start (short window first, accuracy upgrades
+as windows fill and baseline converges).
