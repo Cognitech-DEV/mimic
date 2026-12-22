@@ -294,6 +294,38 @@ Written for later paper drafting; dates are decision dates.
   calibration, quantization, evaluation validity, solver
   identifiability). L2 development continues in parallel.
 
+## 2026-12-23 — Validation dataset: CREMA-D (held-out, license-clean)
+
+- Kiji's direction: development research continues on RAVDESS;
+  validation uses a completely different dataset — not only for
+  licensing, but because cross-corpus generalization is the
+  practically meaningful number.
+- Primary validation corpus: CREMA-D (Cao et al. 2014). 7,442
+  audio-visual clips, 91 actors (diverse age/race/ethnicity), 12
+  sentences, 6 emotions (anger, disgust, fear, happy, neutral, sad),
+  4 intensity levels, crowd ratings per modality (audio / visual /
+  audio-visual) from 2,443 raters. License: Open Database License
+  (ODbL 1.0) for the database, Database Contents License (DbCL 1.0)
+  for individual clips — commercial use and redistribution allowed
+  with attribution; a publicly used derived database must stay ODbL.
+  Unlike RAVDESS (CC BY-NC-SA), derived fixtures/plots can enter the
+  repository with attribution.
+- Protocol: freeze model, features and thresholds on RAVDESS, then
+  evaluate on CREMA-D without tuning on it. Report the cross-corpus
+  gap, per-class recall, and a high-rater-agreement subset. If
+  CREMA-D ever gets tuned on, it becomes a development corpus and a
+  third corpus is needed for validation.
+- Label mapping: 6-class subset (no calm, no surprise in CREMA-D);
+  RAVDESS numbers must be recomputed on the same 6 classes for a
+  fair gap figure.
+- Secondary stress corpus (optional): eNTERFACE'05 — 42 subjects,
+  14 nationalities, 6 emotions incl. surprise, no neutral, MIT-like
+  license, older/lower-resolution recordings.
+- Audio-only supplement (optional): JL-Corpus, CC0, 4 speakers —
+  license-cleanest but too few speakers to validate generalization.
+- Rejected on license: TESS (CC BY-NC), MEAD (non-commercial
+  research terms), IEMOCAP/MSP-IMPROV/Aff-Wild2 (EULA-gated).
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

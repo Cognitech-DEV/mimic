@@ -39,6 +39,14 @@ dataset owners.
 Run all scripts from this `harness/` directory; data and fixtures stay
 in the gitignored `data/` and `fixtures/` folders.
 
+## Validation corpus
+
+Development uses RAVDESS (above). Held-out validation uses CREMA-D
+(ODbL 1.0 / DbCL 1.0, commercial use allowed with attribution):
+freeze on RAVDESS, evaluate on CREMA-D without tuning, report the
+cross-corpus gap on the shared 6 emotion classes. Protocol and
+rationale: `results/DECISIONS.md` (2026-12-23).
+
 Acted-emotion accuracy is a relative comparison baseline (weight
 changes, representation swaps such as GNM expression parameters,
 face+voice fusion), not a real-world performance claim.
