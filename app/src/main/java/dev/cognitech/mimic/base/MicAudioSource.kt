@@ -59,7 +59,7 @@ class MicAudioSource : AudioPerceptionSource {
                 // hardware timestamp when available; the frame covers
                 // the preceding 32 ms, it is not an instant at read time.
                 val frameNs = AudioFeatures.FRAME * 1_000_000_000L / AudioFeatures.SAMPLE_RATE
-                val endNs = if (record.getTimestamp(audioTs, AudioRecord.TIMEBASE_MONOTONIC)
+                val endNs = if (record.getTimestamp(audioTs, AudioTimestamp.TIMEBASE_MONOTONIC)
                         == AudioRecord.SUCCESS
                 ) {
                     audioTs.nanoTime +
