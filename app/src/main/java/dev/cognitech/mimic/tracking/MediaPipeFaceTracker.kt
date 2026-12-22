@@ -28,6 +28,8 @@ class MediaPipeFaceTracker(
     context: Context,
     private val onResult: (TrackingResult) -> Unit,
     private val onError: (String) -> Unit,
+    /** GPU delegate only when the user enabled GPU acceleration. */
+    useGpu: Boolean = false,
 ) {
     private var landmarker: FaceLandmarker? = null
     private var submitTimeMs: Long = 0L
@@ -35,8 +37,12 @@ class MediaPipeFaceTracker(
     private var inputHeight: Int = 0
 
     init {
-        landmarker = createLandmarker(context, Delegate.GPU)
-            ?: createLandmarker(context, Delegate.CPU)
+        landmarker = if (useGpu) {
+            createLandmarker(context, Delegate.GPU)
+                ?: createLandmarker(context, Delegate.CPU)
+        } else {
+            createLandmarker(context, Delegate.CPU)
+        }
         if (landmarker == null) {
             onError("Face Landmarker failed to initialize (GPU and CPU).")
         }

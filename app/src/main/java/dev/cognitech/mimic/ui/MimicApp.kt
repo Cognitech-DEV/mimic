@@ -9,11 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,6 +35,7 @@ import androidx.core.content.ContextCompat
 import dev.cognitech.mimic.camera.CameraPreview
 import dev.cognitech.mimic.emotion.EmotionEstimate
 import dev.cognitech.mimic.base.MicAudioSource
+import dev.cognitech.mimic.core.Settings
 import dev.cognitech.mimic.emotion.WindowedEmotionEngine
 import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 import dev.cognitech.mimic.tracking.TrackingResult
@@ -93,8 +96,10 @@ private fun TrackingScreen() {
     var avgInferenceMs by remember { mutableStateOf(0f) }
     var emotion by remember { mutableStateOf<EmotionEstimate?>(null) }
     val emotionEngine = remember { WindowedEmotionEngine() }
+    val settings = remember { Settings(context) }
+    var gpuEnabled by remember { mutableStateOf(settings.gpuAcceleration) }
 
-    val tracker = remember {
+    val tracker = remember(gpuEnabled) {
         MediaPipeFaceTracker(
             context = context,
             onResult = { result ->
@@ -119,6 +124,7 @@ private fun TrackingScreen() {
                 }
             },
             onError = { message -> error = message },
+            useGpu = gpuEnabled,
         )
     }
     // Voice base stream: starts only if RECORD_AUDIO is already granted;
@@ -129,7 +135,11 @@ private fun TrackingScreen() {
             context, Manifest.permission.RECORD_AUDIO,
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (granted) mic.start { frame -> emotionEngine.onAudio(frame) }
-        onDispose { mic.close(); tracker.close() }
+        onDispose { mic.close() }
+    }
+
+    DisposableEffect(tracker) {
+        onDispose { tracker.close() }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -190,6 +200,16 @@ private fun TrackingScreen() {
                         estimate.arousal,
                     ),
                     color = Color(0xFFB9F6CA),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GPU acceleration", color = Color.White)
+                Switch(
+                    checked = gpuEnabled,
+                    onCheckedChange = {
+                        gpuEnabled = it
+                        settings.gpuAcceleration = it
+                    },
                 )
             }
             error?.let { Text("error: $it", color = Color(0xFFFF8A80)) }

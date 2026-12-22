@@ -13,6 +13,7 @@ import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 class MediaPipeFaceSource(
     context: Context,
     private val onError: (String) -> Unit,
+    useGpu: Boolean = false,
 ) : FacePerceptionSource {
     override val capabilities = FaceSourceCapabilities(
         sourceId = "mediapipe-face-landmarker",
@@ -26,6 +27,7 @@ class MediaPipeFaceSource(
         context = context,
         onResult = { result -> result.observation?.let { listener?.invoke(it) } },
         onError = onError,
+        useGpu = useGpu,
     )
 
     override fun start(listener: (FaceObservation) -> Unit) {

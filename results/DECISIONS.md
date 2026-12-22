@@ -122,6 +122,17 @@ Written for later paper drafting; dates are decision dates.
   acceleration requires GPU fp16 delegate or quantized kernels,
   measured on device.
 
+## 2026-12-23 — GPU toggle and no-device development
+
+- Decision: GPU acceleration is a user setting, default OFF.
+  Development/CI always run the CPU path; on a real device the user
+  can enable GPU delegates (MediaPipe, GLR interpreter). Backend
+  (MediaPipe/GLR) and GLR precision (fp32/fp16/int8) are likewise
+  runtime switches for on-device benchmarking.
+- GLR backend skeleton landed behind FacePerceptionSource with
+  build-time SHA-pinned model fetch; expression fitting still open,
+  so it emits landmarks + uncertainty only.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

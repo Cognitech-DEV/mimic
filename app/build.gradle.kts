@@ -100,7 +100,37 @@ val downloadFaceLandmarkerModel by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(downloadFaceLandmarkerModel) }
+// GLR edge_xxs fp32 model, fetched at build time, SHA-pinned, never committed.
+val glrModel = layout.projectDirectory.file("src/main/assets/glr_fp32.tflite")
+val downloadGlrModel by tasks.registering {
+    val url = "https://huggingface.co/google/glr-v4/resolve/main/" +
+        "v4_0/tflite/glr_head_small/model.tflite"
+    val expectedSha256 = "3bc19356b095dd4973e9781c771eb0838787f7dc5c3e1544b56c7670d01cb174"
+    outputs.file(glrModel)
+    doLast {
+        val target = glrModel.asFile
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.exists() || sha256(target) != expectedSha256) {
+            target.parentFile.mkdirs()
+            URI(url).toURL().openStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(sha256(target) == expectedSha256) { "glr model SHA-256 mismatch" }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadFaceLandmarkerModel, downloadGlrModel) }
 
 dependencies {
     implementation(libs.androidx.activity.compose)
@@ -115,6 +145,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
 
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.tflite)
+    implementation(libs.tflite.gpu)
 
     testImplementation(libs.junit)
 }
