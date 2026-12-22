@@ -70,6 +70,14 @@ Plan: [docs/engineering-plan.md](docs/engineering-plan.md).
 Acceptance: decision recorded with measurements — GLR replaces,
 augments, or is dropped.
 
+## Apps on the perception base
+
+Per the 2026-12-23 architecture decision, apps consume
+`FacePerceptionSource` / `AudioPerceptionSource` only:
+1. emotion recognition (v0.3-v0.4), 2. lip reading (frame-level lip
+landmark sequences; benchmark must include lip-region accuracy),
+3. future modules via `MimicModule`.
+
 ## v0.6.0 — Session timeline and export
 
 - [ ] Combined expression + emotion timeline (on-device,

@@ -159,3 +159,10 @@ mean/peak statistics, per-modality reliability (face visibility x
 calibration convergence; audio SNR/voiced ratio) modulating fusion
 weights, progressive cold start (short window first, accuracy upgrades
 as windows fill and baseline converges).
+
+## Perception base decision (2026-12-23)
+
+Camera -> FacePerceptionSource and mic -> AudioPerceptionSource are
+the generic base; emotion, lip reading and future apps sit on top.
+MediaPipe Face Landmarker is the current face backend; GNM GLR is a
+candidate second backend behind the same interface, benchmark-gated.

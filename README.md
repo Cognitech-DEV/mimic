@@ -87,3 +87,7 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Architecture: a generic perception base (camera face stream + mic
+audio stream) with apps on top — emotion recognition, lip reading,
+and future modules. See `docs/architecture.md`.

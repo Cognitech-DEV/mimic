@@ -4,24 +4,32 @@ Mimic is a multi-module, on-device perception app. There is no avatar:
 GNM is used as a perception and expression-representation layer, not as a
 rendered character.
 
-## Pipeline
+## Perception base + apps (decision, 2026-12-23)
+
+Two application-independent measurement streams form the base; every
+app consumes base interfaces only and must not depend on a backend.
+Windowing, calibration and fusion are app-layer policy.
 
 ```
-Front camera (CameraX)
-  -> perception (today: MediaPipe Face Landmarker, 478 landmarks +
-     52 blendshapes; target: GNM Prediction GLR dense landmarks)
-  -> expression representation (GNM expression parameters, identity
-     separated from expression)
-  -> interpretation modules (emotion estimation, ...)
-  -> module events (expression / emotion timelines)
+camera 30fps -> FacePerceptionSource  (base)
+                  backend today: MediaPipe Face Landmarker
+                    (478 landmarks + 52 blendshapes)
+                  backend candidate: GNM Prediction GLR (v0.5)
+                    (729 dense landmarks + uncertainty, 383 expression)
+mic 16kHz    -> AudioPerceptionSource (base)
+                  VAD + frame features (F0/energy/spectrum/MFCC)
+timeline     -> TimelineBuffer ring buffers, trailing-window queries
 
-Microphone
-  -> voice emotion engine -> arousal-primary emotion events
+apps (consume base, mutually independent):
+  1. emotion recognition  face 3s / audio 4s voiced windows, late fusion
+  2. lip reading          frame-level lip landmark sequences
+  3. future modules       registered via core.module.MimicModule
 ```
 
-Modules depend only on interfaces and communicate through
-`core.module.ModuleEventBus`. New capabilities (gaze, gesture, pose, ...)
-are added as modules without modifying existing ones.
+FaceLandmarker is MediaPipe, not GNM. GNM enters only as a second
+backend behind `FacePerceptionSource`, gated by the v0.5 benchmark;
+apps negotiate via `FaceSourceCapabilities` (landmark count,
+expression parameter set, uncertainty availability).
 
 ## Why GNM as the intermediate representation
 
