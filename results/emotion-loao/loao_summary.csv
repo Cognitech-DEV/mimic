@@ -1,0 +1,6 @@
+condition,accuracy,correct,total,notes
+rule_weights_raw,0.335,161,480,hand-written weights no calibration
+rule_weights_calibrated,0.358,172,480,per-actor neutral baseline
+logreg_calibrated_face,0.515,247,480,LOAO logistic regression
+logreg_audio_only,0.519,249,480,prosody/timbre features LOAO
+fusion_loglinear_0.7face_0.3voice,0.700,336,480,full-clip features

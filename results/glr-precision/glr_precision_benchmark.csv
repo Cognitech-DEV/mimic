@@ -1,0 +1,4 @@
+precision,size_mb,latency_ms_mean,latency_ms_p50,dev_px_mean,dev_px_p95,dev_px_max
+fp32,33.36,201.9,199.5,0.0,0.0,0.0
+fp16,16.84,210.3,203.4,0.0287,0.1042,0.354
+int8,8.9,187.6,194.4,1.2629,3.7801,19.294
