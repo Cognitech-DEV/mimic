@@ -2,39 +2,37 @@
 
 [![CI](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml/badge.svg)](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml)
 
-Open-source, on-device Android app that drives a stylized 3D avatar head from
-your front camera in real time, built on Google's
-[GNM](https://github.com/google/GNM) (Generative aNthropometric Model).
+Open-source, multi-module, on-device Android perception app: expression
+recognition and emotion estimation from the front camera, speech
+recognition, and extensible module interfaces. GNM (Google's
+[Generative aNthropometric Model](https://github.com/google/GNM)) is the
+expression-representation layer — there is no avatar.
 
 > **Status: pre-alpha.** Live front-camera face tracking and baseline
 > emotion estimation work (debug overlay); speech recognition and the
-> GNM avatar renderer are next. See [ROADMAP.md](ROADMAP.md). Nothing
-> here is a finished product yet.
+> GNM dense-landmark perception path are next. See
+> [ROADMAP.md](ROADMAP.md). Nothing here is a finished product yet.
 
-Mimic is a [Cognitech](https://github.com/Cognitech-DEV) open-source asset:
-a public, installable demonstration of on-device digital-human technology,
-and a reusable expression-capture component for XR, robotics, and animation
-pipelines. It is not an official Google or GNM product.
+Mimic is a [Cognitech](https://github.com/Cognitech-DEV) open-source asset.
+It is not an official Google or GNM product.
 
 ## Why
 
 - **On-device, no account, no cloud.** Camera frames never leave the phone.
   No telemetry by default.
-- **Anatomically complete head.** GNM models skin, eyeballs, teeth, gums,
-  and tongue in one topology (17,821 vertices), driven by a 383-dimension
-  expression space.
-- **Standard export.** Expression output maps to the 68 OpenXR blendshapes,
-  exportable as JSON/CSV curves for downstream tools.
+- **Expression representation.** GNM separates identity (253 dimensions)
+  from expression (383 dimensions), so expression features are comparable
+  across people and finer than 52 blendshapes.
+- **Modular.** Emotion, speech, and future capabilities plug in behind
+  interfaces and communicate through module events.
 - **Apache 2.0**, end to end, including the GNM model itself.
 
 ## Architecture
 
 ```
-Front camera (CameraX)
-  -> Face tracking (MediaPipe Face Landmarker: 478 landmarks + 52 blendshapes)
-  -> Expression solver (landmarks/blendshapes -> GNM expression + head pose)
-  -> Avatar renderer (GNM head mesh, blendshape-delta deformation)
-  -> Optional export (video, OpenXR 68 blendshape curves JSON/CSV)
+Front camera -> perception (MediaPipe today; GNM GLR dense landmarks next)
+  -> GNM expression representation -> emotion estimation -> module events
+Microphone -> speech engine -> transcript events
 ```
 
 A second-stage accuracy mode using GNM Prediction's GLR `edge_xxs` landmark
@@ -50,7 +48,8 @@ Package layout (`dev.cognitech.mimic`):
 | `camera` | CameraX frame source |
 | `tracking` | Face observation interfaces and MediaPipe implementation |
 | `solver` | Observation -> GNM expression / pose solving |
-| `renderer` | Avatar mesh rendering |
+| `emotion` | Emotion estimation from expression |
+| `speech` | Speech recognition engine interface |
 | `assets` | GNM asset manifest, checksums, loading |
 | `core` | Shared value types (blendshape frames, pose) |
 | `ui` | Compose UI |

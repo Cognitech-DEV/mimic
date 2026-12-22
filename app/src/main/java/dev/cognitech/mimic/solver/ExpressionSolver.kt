@@ -4,7 +4,7 @@ import dev.cognitech.mimic.core.BlendshapeFrame
 import dev.cognitech.mimic.tracking.FaceObservation
 
 /**
- * Retargets a raw face observation to GNM/OpenXR blendshape space.
+ * Fits GNM expression parameters from a raw face observation.
  * Implementations own neutral-expression calibration and per-shape gains;
  * the solver itself is pure and synchronous so it can be unit-tested
  * against recorded observations.

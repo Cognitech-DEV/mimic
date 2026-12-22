@@ -43,50 +43,36 @@ frame rate and latency published in the repo.
 - [ ] Microphone permission onboarding; transcript UI
 - [ ] Combined expression + speech event timeline
 
-## v0.5.0 — Avatar driving (GNM module)
+## v0.5.0 — GNM perception path
 
-- [ ] Offline asset pipeline: GNM head -> blendshape-delta asset
-      (68 OpenXR blendshapes, fp16), pinned version + SHA-256
-- [ ] Expression solver: MediaPipe observation -> GNM expression + head pose,
-      neutral-expression calibration, expression gain controls
-- [ ] Stylized avatar rendering (clay/low-poly; no hair/texture in GNM)
-- [ ] Split view: camera preview + avatar
+- [ ] Benchmark GNM Prediction GLR `edge_xxs` (729 dense landmarks,
+      ~33 MB) on benchmark devices: frame rate, latency, thermals
+- [ ] Expression fitting: dense landmarks -> GNM expression parameters
+      (identity separated; unobservable dimensions locked)
+- [ ] Emotion estimator input switched from 52 blendshapes to GNM
+      expression features; A/B against the MediaPipe path
+- [ ] Decision recorded with measurements: GLR replaces, augments
+      (keyframes/calibration), or is dropped
 
-Acceptance: avatar follows expression and head pose in real time;
-30 fps / <100 ms end-to-end latency verified or the measured numbers
-published with the bottleneck identified.
+Acceptance: measured numbers published; emotion quality compared on the
+same recorded sessions for both perception paths.
 
-## v0.6.0 — Capture and export
+## v0.6.0 — Session timeline and export
 
-- [ ] Record avatar video
-- [ ] Export OpenXR 68 blendshape curves (JSON/CSV) with timestamps
-- [ ] Session replay from exported curves
+- [ ] Combined expression + emotion + transcript timeline (on-device,
+      opt-in recording)
+- [ ] Export session data (JSON/CSV) with timestamps
+- [ ] Session replay from exported data
 
-Acceptance: exported curves re-import and reproduce the recorded performance.
+## v1.0.0 — Distribution
 
-## v0.7.0 — Accuracy mode (conditional)
-
-- [ ] Benchmark GNM Prediction GLR `edge_xxs` (33 MB) on benchmark devices
-- [ ] If frame rate allows: GLR-based dense-landmark solving mode
-- [ ] Otherwise: GLR for calibration/keyframes only, documented as such
-
-Acceptance: decision recorded with measurements either way.
-
-## v1.0.0 — Personal avatar and distribution
-
-- [ ] Cloud/offline identity fitting (GNM Prediction GMR + Fitter);
-      only the 253-dimension identity vector reaches the phone
-- [ ] Explicit consent flow and privacy disclosure for cloud fitting
 - [ ] Distribution beyond GitHub Releases evaluated (F-Droid, Google Play)
 - [ ] Name/trademark check completed before any store listing
 
-Acceptance: a user can enroll their own identity, drive it on-device, and
-delete it completely.
-
 ## Non-goals
 
-- On-device identity reconstruction (GMR is ~1.9 GB; cloud/offline only)
+- Avatar rendering (explicitly out of scope; GNM is a perception and
+  expression-representation layer here)
+- On-device identity reconstruction (GMR is ~1.9 GB)
 - Full GNM Body model in the phone app
-- Photorealistic texture or hair (not in GNM)
-- Multi-face tracking, live-streaming output, custom avatar import
-  (revisit after v1.0)
+- Multi-face tracking (revisit after v1.0)

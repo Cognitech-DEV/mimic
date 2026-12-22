@@ -3,9 +3,9 @@ package dev.cognitech.mimic.renderer
 import dev.cognitech.mimic.core.BlendshapeFrame
 
 /**
- * Renders the GNM head mesh deformed by blendshape deltas.
- * The concrete backend (Filament vs OpenGL ES) is decided by the v0.2.0
- * device benchmarks; this interface is the seam.
+ * Removed from scope: Mimic does not render an avatar. GNM is used as a
+ * perception and expression-representation layer. This file remains only
+ * because the snapshot publishing path cannot delete files; do not use.
  */
 interface AvatarRenderer {
     fun onSurfaceCreated(width: Int, height: Int)
