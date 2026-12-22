@@ -133,6 +133,15 @@ Written for later paper drafting; dates are decision dates.
   build-time SHA-pinned model fetch; expression fitting still open,
   so it emits landmarks + uncertainty only.
 
+## 2026-12-23 — System evaluation harness as compass
+
+- Decision: one end-to-end streaming evaluation (cold-start curve,
+  per-class recall, modality dropout, latency budget) as the
+  development compass; changes must move a compass metric without
+  regressing others. First run exposed weak early seconds (30% at
+  0.5 s) because classifiers train on full windows only — partial-
+  window training is the queued fix.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

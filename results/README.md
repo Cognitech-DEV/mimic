@@ -8,6 +8,7 @@ evaluation only; only aggregate statistics derived from it are kept.
   480 clips): calibration effect, face vs voice, fusion.
 - `window-fusion/` — sliding-window size and fusion scheme sweep
   (face/audio windows 0.5-4 s, late vs early fusion) with plot.
+- `system-eval/` — end-to-end streaming evaluation, the compass.
 - `glr-precision/` — GNM GLR edge_xxs weight-only quantization
   (fp32/fp16/int8 per-channel) size, latency, landmark deviation.
 
