@@ -89,8 +89,8 @@ class MediaPipeFaceTracker(
         val blendshapes = mutableMapOf<String, Float>()
         result.faceBlendshapes().ifPresent { classifications ->
             if (classifications.isNotEmpty()) {
-                classifications[0].categories().forEach { category ->
-                    blendshapes[category.categoryName()] = category.score()
+                classifications[0].categories.forEach { category ->
+                    blendshapes[category.categoryName] = category.score
                 }
             }
         }
