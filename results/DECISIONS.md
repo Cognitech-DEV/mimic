@@ -142,6 +142,59 @@ Written for later paper drafting; dates are decision dates.
   0.5 s) because classifiers train on full windows only — partial-
   window training is the queued fix.
 
+## 2026-12-23 — Micro-expression layer (exploration only)
+
+- Status: discussion recorded at Kiji's request; NOT a decision,
+  commitment, or scheduled work. No roadmap entry until Kiji
+  promotes it.
+- Question: GLR gives 729 dense landmarks (+ uncertainty) and GNM
+  a 383-dim expression space — is there theory support for a
+  fine-grained micro-expression recognition layer?
+- Theory: FACS decomposes facial movement into ~44 action units
+  (AUs) with intensity grades and onset/apex/offset phases; emotion
+  is a many-to-many AU pattern, not a deterministic code.
+  Micro-expressions are typically <500 ms (strictly 40-200 ms),
+  low-amplitude and localized. Computational MER splits into
+  spotting (locate onset-offset in long video) and recognition;
+  standard corpora CASME II and SAMM are 200 fps, FACS-coded, with
+  onset/apex/offset labels; MEGC evaluates with UF1/UAR and
+  cross-database protocols. Leakage/deception claims are weakly
+  supported (Porter & ten Brinke 2008: true micro-expressions ~2%
+  of coded expressions, present in honest and deceptive displays;
+  Barrett et al. 2019: facial configurations are not reliable
+  diagnostic indicators of emotion). Output would therefore be AU
+  trajectories + emotion probability + uncertainty, never a
+  deception claim — consistent with the existing estimate framing.
+- Hard constraints: deciding factors are temporal resolution and
+  noise floor, not parameter count. A 200 ms event is 6 frames at
+  30 fps and invisible if GLR sustains only the 10 fps gate;
+  60/120 fps capture plus matching inference throughput (or
+  buffered non-realtime analysis) would be required. Measured
+  precision matters: int8 landmark deviation (1.26 px mean) would
+  swamp sub-pixel micro displacement; fp16 (0.03 px) is the only
+  viable precision for this layer.
+- Sketch (app layer above the perception base, alongside emotion
+  and lip reading; no base-interface change): dense landmark
+  displacement -> regional strain field (local compression/stretch,
+  e.g. AU9 nose wrinkle, AU4 brow lowering) -> event spotting via
+  change-point detection on AU-proxy energy -> AU intensity
+  trajectories -> pattern features (duration, asymmetry,
+  co-activation) -> emotion probability with abstention.
+  Differentiators vs prior MER: 729-point strain instead of sparse
+  landmarks/optical flow; per-landmark uncertainty for SNR gating;
+  solver-based pose/identity separation for head-motion
+  compensation, while keeping the fit-residual channel because
+  fitting regularization may smooth away micro amplitude; existing
+  per-person neutral-baseline calibration.
+- Validation path if promoted: (1) static-face landmark jitter
+  noise floor vs micro displacement amplitude; (2) synthetic
+  injection of known amplitude/duration events via GNM parameter
+  trajectories -> detection-limit surface; (3) CASME II/SAMM
+  (license application required) leave-one-subject-out and
+  cross-database UF1/UAR, with representation ablation as the core
+  experiment: 52 blendshapes vs 729-landmark strain vs 383-dim
+  expression parameters.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
@@ -150,3 +203,6 @@ Written for later paper drafting; dates are decision dates.
 - Real-world (spontaneous, Japanese display rules) validation vs
   acted-corpus baselines.
 - Lip-reading accuracy of MediaPipe vs GLR lip landmarks.
+- Micro-expression layer: exploration only (see 2026-12-23 entry);
+  promotion gated on GLR device fps, 60/120 fps capture, and the
+  landmark jitter noise floor.
