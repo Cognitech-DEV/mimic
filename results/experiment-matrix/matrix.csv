@@ -21,3 +21,10 @@ M3,classifier,logreg raw 200d fusion w0.5,done,0.740,current best Pareto
 P1,precision,GLR fp16,done,,dev 0.03px
 P2,precision,GLR int8,done,,dev 1.26px not usable
 W1,window,face3s/audio4s late fusion,done,0.688,blendshape path
+E1,engineering,ROI-aligned crop vs center crop,pending,,accuracy source
+E2,engineering,keyframe selection (blendshape-triggered GLR),pending,,speed xN
+E3,engineering,solver warm start + 200d reduced basis,pending,,solve ms
+E4,engineering,XNNPACK delegate,pending,,inference ms
+E5,engineering,fp16 asset in build (no fp32 fallback),pending,,size/bandwidth
+E6,engineering,Huber robust loss in solver,pending,,occlusion robustness
+E7,engineering,incremental window statistics,pending,,stride cost

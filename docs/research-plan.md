@@ -54,3 +54,10 @@ single-number claims without dimensions, deleting failed cells.
    from GLR variance to coefficient covariance.
 10. **Lip-reading transfer**: which L2 signals the emotion work
     validates that lip reading reuses (lip strain, phase, sync).
+
+## Alternating academic / engineering loops (Kiji, 2026-12-23)
+Self-evolution alternates: one academic group (representation,
+temporal, fusion, calibration theory) then one engineering group
+(preprocessing, solver, inference, pipeline), repeat. Final goal
+is high speed AND high accuracy jointly — Pareto frontier, not
+one at the expense of the other. Engineering cells E1-E7 in matrix.

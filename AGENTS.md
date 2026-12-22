@@ -123,3 +123,5 @@ never a rendered character.
   CREMA-D held-out (results/cross-corpus/). Every adopted
   configuration gets a cross-corpus number before it is claimed.
   Cross-corpus gap is reported alongside LOAO, never hidden.
+- Self-evolution alternates academic and engineering groups;
+  final goal high speed + high accuracy on Pareto frontier.
