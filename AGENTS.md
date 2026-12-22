@@ -1,0 +1,91 @@
+# AGENTS.md — Mimic project rules
+
+For AI agents and contributors working in this repository. These rules
+were derived from project decisions through 2026-12-23; the reasoning
+is in `results/DECISIONS.md`.
+
+## What this project is
+
+Open-source (Apache 2.0) on-device Android perception app by
+Cognitech, and simultaneously a research project: experiments,
+plots and decision records are kept for later paper writing.
+No avatar. GNM is a perception/expression-representation layer,
+never a rendered character.
+
+## Architecture (decision 2026-12-23)
+
+- Perception base, application-independent:
+  camera -> `FacePerceptionSource`, mic 16 kHz ->
+  `AudioPerceptionSource`, plus `TimelineBuffer` ring buffers.
+- Apps consume base interfaces only: (1) emotion recognition,
+  (2) lip reading, (3) future modules via `core.module.MimicModule`.
+  Apps must not depend on a concrete backend or each other.
+- FaceLandmarker is MediaPipe, not GNM. MediaPipe (478 landmarks,
+  52 blendshapes) is the current face backend; GNM Prediction GLR
+  edge_xxs (729 dense landmarks + uncertainty) is a candidate second
+  backend behind the same interface, benchmark-gated: sustained
+  >=10 fps on a mid-range phone, else keyframe-only or dropped.
+- Windowing, calibration and fusion are app-layer policy, never base.
+  Emotion defaults from experiments: face trailing 3 s window, audio
+  last 4 s of voiced frames (VAD-aligned, never blind trailing),
+  250 ms decision stride, late fusion, reliability-modulated weights,
+  progressive cold start.
+- Minimal GNM stack only: GLR edge_xxs (not vit_large, not GMR, not
+  cloud fitter); shape model as expression parameter space only;
+  unobservable dimensions (tongue, iris) locked and flagged.
+
+## Research discipline
+
+- Every experiment lands in `results/<topic>/`: plot PNG, data CSV,
+  short README with method and findings. Append the why/decision/
+  conclusion to `results/DECISIONS.md`. Scripts go in `harness/`
+  and must run from a fresh clone (relative paths, run from
+  `harness/`; no absolute local paths).
+- Evaluation before features: closed-loop harness on labeled data
+  first. Speaker/actor-disjoint splits only (leave-one-actor-out);
+  random splits and full-corpus normalization leak identity.
+- Report acted-corpus numbers as relative baselines, never as
+  real-world accuracy. State sample size, split, and caveats.
+- Calibration and classifier are designed together; per-person
+  adaptive baselines, percentile (not mean) baseline, per-feature
+  convergence. Gate baseline learning on voice arousal + feature
+  stability, not on the uncalibrated face estimate.
+- Quantization claims require measured deviation vs the fp32
+  reference (mean/p95/max), model size, and latency with hardware
+  stated. Desktop latency never extrapolates to phones.
+
+## Data and licensing
+
+- RAVDESS is CC BY-NC-SA 4.0: local evaluation only. Never commit
+  data, fixtures, or clips derived from it; aggregate metrics only.
+  Weights trained on it are not shipped until distributability under
+  Apache 2.0 is resolved.
+- Model weights are never committed (`*.tflite`, `*.task`, `*.npz`
+  gitignored). Fetch at build time from the official source with
+  pinned SHA-256 verification (MediaPipe model, GLR).
+- fp8 has no LiteRT Android runtime path; simulation only.
+
+## Privacy
+
+- Camera frames and audio are processed on-device, never stored or
+  uploaded. No account, no telemetry, no network calls without prior
+  discussion. Minimal permissions (CAMERA, RECORD_AUDIO).
+- Identity/voiceprint data is biometric-sensitive: normalization
+  baseline use only, never identification.
+- Emotion output is always a probabilistic estimate with confidence,
+  never ground truth about a person.
+
+## Engineering
+
+- Commits: DCO sign-off (`git commit -s`). CI must be green
+  (lint + unit tests + assembleDebug) before claiming done; verify
+  the run, do not assume.
+- Pure logic (features, fusion, buffers) stays Android-free and
+  unit-tested. New base implementations validate the interface with
+  a second real implementation before generalizing further.
+- No telemetry/analytics/network dependencies without discussion.
+- Release signing key custody is planned before the first signed
+  release; key loss means installed users cannot update.
+- Keep docs in sync in the same commit as the decision:
+  `docs/architecture.md`, `docs/engineering-plan.md`, `ROADMAP.md`,
+  `README.md`, `results/DECISIONS.md`.
