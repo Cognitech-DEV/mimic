@@ -20,3 +20,6 @@ app/src/main/assets/models/
 # Harness data/fixtures: derived from CC BY-NC-SA dataset, local only
 harness/data/
 harness/fixtures/
+
+# Harness experiment output
+harness/window_experiments.png

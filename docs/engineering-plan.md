@@ -124,8 +124,8 @@ Dimensional weighted fusion (`WeightedEmotionFusion`): valence is
 face-dominant (initial 0.7/0.3), arousal is voice-dominant (0.65/0.35).
 Weights are modulated by per-modality reliability (face visibility/pose;
 voice SNR/voiced ratio); absent modality passes through. Label
-probabilities use log-linear pooling. Voice windows (1-3 s) align to the
-face frame clock and decay after 2 s without speech. Weights are
+probabilities use log-linear pooling. Voice windows (3-4 s, VAD-aligned; see window experiments below)
+align to the face frame clock and decay after 2 s without speech. Weights are
 calibrated on recorded dual-modal sessions (face-only vs voice-only vs
 fused), not fixed by fiat.
 

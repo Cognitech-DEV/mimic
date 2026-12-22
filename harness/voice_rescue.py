@@ -4,7 +4,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-CLIPS = pathlib.Path('/home/hatch/workspace/mimic-harness/data/clips')
+CLIPS = pathlib.Path('data/clips')
 EMO = {"01":"NEUTRAL","02":"CALM","03":"HAPPY","04":"SAD","05":"ANGRY","06":"FEAR","07":"DISGUST","08":"SURPRISE"}
 
 def features(mp4):
@@ -37,7 +37,8 @@ for mp4 in sorted(CLIPS.glob('01-01-*.mp4')):
     p = mp4.stem.split('-')
     rows.append({'file':mp4.name,'emotion':EMO[p[2]],'actor':int(p[6]),'x':features(mp4)})
     if len(rows)%80==0: print(len(rows), flush=True)
-json.dump(rows, open('/home/hatch/workspace/mimic-harness/fixtures/ravdess_audio.json','w'))
+pathlib.Path('fixtures').mkdir(exist_ok=True)
+json.dump(rows, open('fixtures/ravdess_audio.json','w'))
 print('extracted', len(rows))
 
 def expected(r): return 'NEUTRAL' if r['emotion']=='CALM' else r['emotion']
@@ -71,4 +72,4 @@ def loao(get_x, name):
 
 audio_probs = loao(lambda r: r['xn'], 'Audio only (prosody+MFCC, speaker-normalized), LOAO')
 json.dump({k:[v[0],v[1].tolist()] for k,v in audio_probs.items()},
-          open('/home/hatch/workspace/mimic-harness/fixtures/audio_loao_probs.json','w'))
+          open('fixtures/audio_loao_probs.json','w'))

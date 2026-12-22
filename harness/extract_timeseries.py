@@ -4,7 +4,7 @@ import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
-DATA = pathlib.Path('/home/hatch/workspace/mimic-harness/data')
+DATA = pathlib.Path('data')
 CLIPS = DATA/'clips'
 EMO = {"01":"NEUTRAL","02":"CALM","03":"HAPPY","04":"SAD","05":"ANGRY","06":"FEAR","07":"DISGUST","08":"SURPRISE"}
 opts = vision.FaceLandmarkerOptions(
@@ -46,6 +46,7 @@ for i, mp4 in enumerate(sorted(CLIPS.glob('01-01-*.mp4'))):
                      'face':np.array(frames,dtype=np.float32),
                      'audio':audio.astype(np.float32),'audio_hop_s':hop/sr}
     if i%80==0: print(i, flush=True)
-np.savez_compressed('/home/hatch/workspace/mimic-harness/fixtures/timeseries.npz',
+pathlib.Path('fixtures').mkdir(exist_ok=True)
+np.savez_compressed('fixtures/timeseries.npz',
                     data=np.array([out],dtype=object), names=np.array(names))
 print('done', len(out), 'face ms/frame', t_face/max(n_face,1)*1000, 'audio s/clip', t_audio/len(out))

@@ -21,6 +21,17 @@ dataset owners.
 3. Kotlin unit test `RavdessFixtureTest` consumes the fixture when
    present (skips otherwise) and reports accuracy of
    `RuleBasedEmotionEstimator` against dataset labels.
+4. `evaluate_loao.py` - leave-one-actor-out comparison of the current
+   weights, baseline calibration, and a logistic-regression reference.
+5. `voice_rescue.py` - audio-only prosody/MFCC LOAO and face+voice
+   fusion weights (does voice rescue FEAR/SAD?).
+6. `extract_timeseries.py` + `window_experiments.py` - per-frame
+   timeseries extraction, then sliding-window length / fusion scheme /
+   compute-cost experiments. Results are recorded in
+   `docs/engineering-plan.md`.
+
+Run all scripts from this `harness/` directory; data and fixtures stay
+in the gitignored `data/` and `fixtures/` folders.
 
 Acted-emotion accuracy is a relative comparison baseline (weight
 changes, representation swaps such as GNM expression parameters,

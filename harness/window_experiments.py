@@ -19,7 +19,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-z = np.load('/home/hatch/workspace/mimic-harness/fixtures/timeseries.npz', allow_pickle=True)
+z = np.load('fixtures/timeseries.npz', allow_pickle=True)
 data = z['data'][0]; names = list(z['names'])
 FEAT = ["mouthSmileLeft","mouthSmileRight","mouthFrownLeft","mouthFrownRight","browDownLeft","browDownRight","browInnerUp","browOuterUpLeft","browOuterUpRight","eyeWideLeft","eyeWideRight","noseSneerLeft","noseSneerRight","jawOpen","mouthPressLeft","mouthPressRight","cheekSquintLeft","cheekSquintRight","mouthStretchLeft","mouthStretchRight","eyeSquintLeft","eyeSquintRight","mouthUpperUpLeft","mouthUpperUpRight","mouthLowerDownLeft","mouthLowerDownRight","mouthDimpleLeft","mouthDimpleRight"]
 IDX = [names.index(f) for f in FEAT]
@@ -112,5 +112,5 @@ axes[2].plot(WINDOWS,WINDOWS,'o-',label='decision latency (s)')
 axes[2].plot(WINDOWS,[w/0.25 for w in WINDOWS],'s-',label='naive recompute (x stride units)')
 axes[2].plot(WINDOWS,[1]*len(WINDOWS),'^-',label='incremental rolling (x)')
 axes[2].set_xlabel('window (s)'); axes[2].set_title('Cost vs window'); axes[2].legend(); axes[2].grid(alpha=.3)
-plt.tight_layout(); plt.savefig('/home/hatch/workspace/mimic-harness/window_experiments.png',dpi=150)
+plt.tight_layout(); plt.savefig('window_experiments.png',dpi=150)
 print('plot saved')
