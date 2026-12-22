@@ -2,7 +2,7 @@ package dev.cognitech.mimic.core.module
 
 /**
  * A Mimic capability module. The app is a set of on-device perception
- * modules (face tracking, emotion estimation, speech recognition, ...)
+ * modules (face tracking, emotion estimation, voice emotion recognition, ...)
  * coordinated through [ModuleEvent]s. New capabilities are
  * added by implementing this interface and registering in the app graph;
  * modules must not depend on each other's implementations.
@@ -30,11 +30,11 @@ sealed interface ModuleEvent {
         val estimate: dev.cognitech.mimic.emotion.EmotionEstimate,
     ) : ModuleEvent
 
-    data class TranscriptUpdated(
+    data class VoiceEmotionUpdated(
         override val timestampMs: Long,
-        val text: String,
-        val isFinal: Boolean,
-        val languageTag: String,
+        val estimate: dev.cognitech.mimic.emotion.EmotionEstimate,
+        /** 0..1 signal quality; fusion scales voice weight by this. */
+        val reliability: Float,
     ) : ModuleEvent
 }
 

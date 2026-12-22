@@ -35,13 +35,20 @@ frame rate and latency published in the repo.
 - [ ] Evaluate a learned emotion model against the baseline
 - [ ] Emotion timeline recording (on-device only, opt-in)
 
-## v0.4.0 — Speech recognition
+## v0.4.0 — Voice emotion (SER, not STT)
 
-- [x] Speech engine interface (partial/final transcripts, on-device flag)
-- [ ] First engine implementation (platform recognizer vs bundled
-      on-device model — decision pending)
-- [ ] Microphone permission onboarding; transcript UI
-- [ ] Combined expression + speech event timeline
+Theory and route comparison: [docs/engineering-plan.md](docs/engineering-plan.md).
+
+- [x] Voice emotion engine interface (prosody/timbre -> EmotionEstimate
+      with reliability; arousal-primary, valence-auxiliary)
+- [x] Dimensional weighted face+voice fusion (valence face-dominant,
+      arousal voice-dominant, reliability-modulated) with unit tests
+- [ ] Handcrafted feature extraction (eGeMAPS-style) + small classifier;
+      per-speaker baseline normalization
+- [ ] Microphone permission onboarding; voice readout in debug overlay
+- [ ] Dual-modal A/B on recorded sessions; fusion weights calibrated
+- [ ] Model route A/B (emotion2vec+ class) if handcrafted accuracy is
+      insufficient; license terms verified first
 
 ## v0.5.0 — GNM perception path
 
@@ -65,7 +72,7 @@ augments, or is dropped.
 
 ## v0.6.0 — Session timeline and export
 
-- [ ] Combined expression + emotion + transcript timeline (on-device,
+- [ ] Combined expression + emotion timeline (on-device,
       opt-in recording)
 - [ ] Export session data (JSON/CSV) with timestamps
 - [ ] Session replay from exported data

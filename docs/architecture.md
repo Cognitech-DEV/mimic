@@ -13,10 +13,10 @@ Front camera (CameraX)
   -> expression representation (GNM expression parameters, identity
      separated from expression)
   -> interpretation modules (emotion estimation, ...)
-  -> module events (expression / emotion / transcript timelines)
+  -> module events (expression / emotion timelines)
 
 Microphone
-  -> speech engine (pluggable) -> transcript events
+  -> voice emotion engine -> arousal-primary emotion events
 ```
 
 Modules depend only on interfaces and communicate through

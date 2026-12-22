@@ -3,13 +3,12 @@
 [![CI](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml/badge.svg)](https://github.com/Cognitech-DEV/mimic/actions/workflows/ci.yml)
 
 Open-source, multi-module, on-device Android perception app: expression
-recognition and emotion estimation from the front camera, speech
-recognition, and extensible module interfaces. GNM (Google's
+recognition and emotion estimation from the front camera, voice emotion recognition, and extensible module interfaces. GNM (Google's
 [Generative aNthropometric Model](https://github.com/google/GNM)) is the
 expression-representation layer — there is no avatar.
 
 > **Status: pre-alpha.** Live front-camera face tracking and baseline
-> emotion estimation work (debug overlay); speech recognition and the
+> emotion estimation work (debug overlay); voice emotion recognition and the
 > GNM dense-landmark perception path are next. See
 > [ROADMAP.md](ROADMAP.md). Nothing here is a finished product yet.
 
@@ -32,7 +31,7 @@ It is not an official Google or GNM product.
 ```
 Front camera -> perception (MediaPipe today; GNM GLR dense landmarks next)
   -> GNM expression representation -> emotion estimation -> module events
-Microphone -> speech engine -> transcript events
+Microphone -> voice emotion engine -> arousal-primary emotion events
 ```
 
 A second-stage accuracy mode using GNM Prediction's GLR `edge_xxs` landmark
@@ -49,7 +48,7 @@ Package layout (`dev.cognitech.mimic`):
 | `tracking` | Face observation interfaces and MediaPipe implementation |
 | `solver` | Observation -> GNM expression / pose solving |
 | `emotion` | Emotion estimation from expression |
-| `speech` | Speech recognition engine interface |
+| `speech` | Voice emotion recognition engine interface |
 | `assets` | GNM asset manifest, checksums, loading |
 | `core` | Shared value types (blendshape frames, pose) |
 | `ui` | Compose UI |

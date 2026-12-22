@@ -2,7 +2,7 @@
 
 Status: approved direction (2026-12-22). Mimic does not render an avatar.
 GNM is the perception and expression-representation layer; emotion
-estimation and speech recognition are interpretation modules on top.
+estimation and voice emotion recognition are interpretation modules on top.
 
 ## Goal
 
@@ -82,3 +82,53 @@ estimated once at calibration; per-frame solving is expression-only.
   UI and docs must keep confidence visible.
 - Model assets are fetched at build time with pinned SHA-256; the GLR
   model download source and checksum must be pinned like MediaPipe's.
+
+## Voice emotion (SER, not STT)
+
+The voice module estimates emotion from prosody and timbre — pitch (F0)
+level/range/contour, energy, speaking rate and pauses, voice quality and
+spectral balance. It does not transcribe speech.
+
+### Theory basis
+
+- Arousal is carried by physically direct acoustic cues (pitch, energy,
+  rate) and is estimated reliably from voice. Valence depends on finer
+  timbre/spectral detail: anger and joy can both be loud, fast, and
+  high-pitched. Binary arousal classification exceeds 90% in classic
+  studies; binary valence stays below 80%.
+- Valence cues: timbre/spectral balance (discriminates same-pitch,
+  same-loudness emotions), formant position (positive valence -> higher
+  F2; unpleasant -> F1 up, F2 down; Scherer component process model),
+  spectral energy distribution (tracks pleasantness), smaller intensity
+  variation for positive emotions, F1-region energy and slower rate for
+  pleasantness (cross-cultural).
+- eGeMAPS (Eyben et al. 2016) is the standard 88-feature acoustic set.
+
+### Route comparison (IEMOCAP 4-class anchor)
+
+| | Handcrafted: eGeMAPS + small classifier | Model: emotion2vec+ base |
+|---|---|---|
+| Accuracy | UAR ~58.8% | WA ~71.8% (linear probe) |
+| Size | classifier <1 MB | ~90M params; ~90 MB int8 |
+| Inference | CPU real-time, ms-level | Transformer per utterance; phone latency unverified |
+| Training | classifier head trained by us; speaker normalization ours | pretrained, zero-training |
+| License | feature definitions public | FunASR model license; commercial terms to verify |
+
+Plan: handcrafted route first (fast, interpretable, same shape as the
+face module), model route as measured A/B upgrade. Acted-corpus numbers
+will drop in the wild for both; the relative gap is the decision input.
+
+### Fusion with face
+
+Dimensional weighted fusion (`WeightedEmotionFusion`): valence is
+face-dominant (initial 0.7/0.3), arousal is voice-dominant (0.65/0.35).
+Weights are modulated by per-modality reliability (face visibility/pose;
+voice SNR/voiced ratio); absent modality passes through. Label
+probabilities use log-linear pooling. Voice windows (1-3 s) align to the
+face frame clock and decay after 2 s without speech. Weights are
+calibrated on recorded dual-modal sessions (face-only vs voice-only vs
+fused), not fixed by fiat.
+
+Speaker baseline normalization is required (timbre/pitch differ by
+person); voice characteristics are used only for normalization, never
+for speaker identification.
