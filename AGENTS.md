@@ -34,6 +34,11 @@ never a rendered character.
   provisional until a second backend implementation validates them.
   Identity coefficients (253) are solver-internal, never API; emotion
   estimates are L3 outputs, not derived measurements.
+- Timing (decision 2026-12-23): every L1/L2 signal carries
+  SignalTiming (capture interval, production time, sequence, clock
+  domain). Never stamp arrival time as capture time; never assume
+  cross-stream alignment — report measured skew (AlignmentReport)
+  and degrade confidence beyond tolerance.
 - Windowing, calibration and fusion are app-layer policy, never base.
   Emotion defaults from experiments: face trailing 3 s window, audio
   last 4 s of voiced frames (VAD-aligned, never blind trailing),

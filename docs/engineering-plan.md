@@ -171,7 +171,10 @@ candidate second backend behind the same interface, benchmark-gated.
 
 Catalog and API prototypes: [api-layers.md](api-layers.md). Both L1
 (raw) and L2 (derived) stay open to apps. Implementation order by
-dependency and validation value:
+dependency and validation value. Timing/synchronization foundation
+landed first (2026-12-23): SignalTiming header, aligned queries,
+AlignmentReport, SyncHealth, sensor/hardware capture timestamps;
+on-device clock-offset calibration remains.
 
 1. Canonical landmarks (Procrustes) + region metrics + symmetry:
    pure functions on L1, unit-testable, both backends.

@@ -248,6 +248,33 @@ Written for later paper drafting; dates are decision dates.
   representation justification is empirical now, pending on-device
   fps. Solver v2: per-person identity + full pose.
 
+## 2026-12-23 — Timing/synchronization model and L2 API decisions
+
+- Problem found by audit: camera timestamps were analyzer-callback
+  uptime (after bitmap conversion), audio timestamps were read-completion
+  time for a frame covering the preceding 32 ms. Same nominal clock,
+  different semantic points, tens-of-ms systematic offset. Acceptable
+  for second-scale emotion windows, unusable for lip reading, AV
+  synchrony, micro-expression.
+- Decision: every L1/L2 signal carries SignalTiming (capture interval
+  on a monotonic clock, production time, per-stream sequence, explicit
+  clock domains; latency only within one domain). Camera capture from
+  sensor timestamp, audio frame end from AudioRecord hardware timestamp
+  mapped by frame position. Windowed L2 signals declare the input
+  interval used; multi-input L2 emits an AlignmentReport with measured
+  per-stream skew; skew beyond tolerance degrades confidence, alignment
+  is never assumed. Aligned queries return sample + measured skew or
+  nothing. SyncHealth (interval/jitter/dropped/latency) is observable.
+  Implemented: base/SignalTiming.kt with unit tests incl. synthetic
+  cross-stream offset detection; wired into MediaPipe/GLR/audio paths.
+  Remaining: on-device camera/audio clock-offset calibration.
+- Resolved with it: 383 coefficients are L2; L2 interface shape is
+  hybrid (typed Source per family + common header + registry); events
+  and streams share subscription with distinct payload contracts;
+  calibration state held by L2 services; GLR variance formalized into
+  a dedicated uncertainties field (z slot no longer borrowed);
+  inference latency/fps exposed via SignalTiming/SyncHealth.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
@@ -259,7 +286,5 @@ Written for later paper drafting; dates are decision dates.
 - Micro-expression layer: exploration only (see 2026-12-23 entry);
   promotion gated on GLR device fps, 60/120 fps capture, and the
   landmark jitter noise floor.
-- L2 API shape (per-signal Source vs unified DerivedSignalSource),
-  event-vs-stream subscription, calibration-state ownership, 383
-  classification as L2, GLR variance field formalization: see
-  docs/api-layers.md open questions.
+- Camera/audio clock offset calibration on device (skew figures are
+  estimates until then); L2 registry implementation shape.

@@ -55,6 +55,12 @@ provisional until a second backend implementation validates them.
 Identity coefficients (253) are solver-internal and never API;
 emotion estimates are L3 app outputs, not derived measurements.
 
+Timing is part of the contract (decision 2026-12-23): every signal
+carries capture interval, production time, sequence and clock domain
+(`base/SignalTiming.kt`); multi-input L2 signals report measured
+alignment skew, and skew beyond tolerance degrades confidence.
+Capture time is never replaced by arrival time.
+
 ## Why GNM as the intermediate representation
 
 - Identity (253 dimensions) is separated from expression (383 dimensions),
