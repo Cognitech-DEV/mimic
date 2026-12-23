@@ -163,7 +163,8 @@ class BenchmarkSession(private val warmupFrames: Int = BenchmarkGate.WARMUP_FRAM
 
     private fun buildBuckets(startMs: Long, nowMs: Long): List<BenchmarkBucket> {
         val byBucket = samples.groupBy { (it.atMs - startMs) / BenchmarkGate.BUCKET_MS }
-        val lastBucket = ((nowMs - startMs) / BenchmarkGate.BUCKET_MS).coerceAtLeast(0)
+        // -1: at an exact bucket boundary the next bucket has no data yet.
+        val lastBucket = ((nowMs - startMs - 1) / BenchmarkGate.BUCKET_MS).coerceAtLeast(0)
         return (0..lastBucket).map { index ->
             val bucketSamples = byBucket[index].orEmpty()
             val bucketStartMs = startMs + index * BenchmarkGate.BUCKET_MS

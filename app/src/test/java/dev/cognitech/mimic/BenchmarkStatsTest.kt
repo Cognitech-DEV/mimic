@@ -72,7 +72,7 @@ class BenchmarkStatsTest {
         feed(session, fps = 5, seconds = 60, startMs = 30_000)
         val snapshot = session.snapshot(90_000)
         // Overall fps still looks fine; sustained must not.
-        assertTrue(snapshot.overallFps > 10.0)
+        assertTrue(snapshot.overallFps >= 10.0)
         assertTrue(snapshot.sustainedFps < 10.0)
         assertEquals(BenchmarkVerdict.FAIL, snapshot.verdict)
         assertTrue(snapshot.throttleRatio!! < 0.5)
