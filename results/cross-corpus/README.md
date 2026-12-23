@@ -76,3 +76,12 @@ Findings:
   closing the gap (domain-robust features, audio retraining data,
   intensity variation) is now the binding constraint, not +2.5 pt
   on dev.
+
+## Validation v2 (fresh actors 1011-1015, 2026-12-23)
+
+Frozen configs, zero tuning on v2; 410 clips, 6 classes.
+Baseline F0+A0: face 41.5 / audio 25.1 / fused w0.5 33.9%.
+Domain-robust F3+A2 (dev-selected): face 41.2 / audio 24.4 /
+fused w0.5 39.0% vs dev 80.6%, gap -41.6pt. Dual target not met.
+Actors 1011-1015 now consumed; 1016-1020 reserved next round.
+Detail: results/experiment-matrix/pair3-report.md.

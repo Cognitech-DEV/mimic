@@ -386,6 +386,22 @@ Written for later paper drafting; dates are decision dates.
   Actor 1001 already used in diagnosis; no fresh validation-v2
   actors consumed.
 
+## 2026-12-23 — Pair 3: dev 80.6% crossed, validation gap -41.6pt
+
+- Academic domain-robust: audio per-speaker normalization +8.1pt
+  dev audio (51.5->59.6); face per-actor scale F3 best (69.6);
+  direction/intensity-aug cost dev accuracy. Frozen F3+A2 w0.5
+  dev fused 80.6% (selection bias ~1pt noted).
+- Validation v2 fresh actors 1011-1015: robust fused 39.0% vs
+  baseline 33.9%; gap -41.6pt, dual target (dev>=80 AND gap<=15)
+  NOT met. Normalization moved prediction collapse to NEUTRAL;
+  FEAR/SAD signatures do not transfer. Feature-level fixes
+  exhausted; next lever is data-side or L2 semantics.
+- Engineering: XNNPACK ~4x GLR median latency host, deviation
+  nil, now explicit in app CPU path. fp16 asset generated at
+  build time (byte-identical verified), -7% ms, half size.
+  Report: results/experiment-matrix/pair3-report.md.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

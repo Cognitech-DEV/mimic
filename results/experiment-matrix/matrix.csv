@@ -25,7 +25,12 @@ W1,window,face3s/audio4s late fusion,done,0.688,blendshape path
 E1,engineering,ROI-aligned crop vs center crop,done,0.702,fusion w0.4; dominated, crop-convention mismatch
 E2,engineering,keyframe selection 50%/25%,done,0.752,fused; dominated by blendshape path
 E3,engineering,solver warm start + 200d reduced,done,0.777,solve 14.1->3.4/2.2 ms no loss
-E4,engineering,XNNPACK delegate,pending,,inference ms
-E5,engineering,fp16 asset in build (no fp32 fallback),pending,,size/bandwidth
+E4,engineering,XNNPACK delegate,done,,~4x median latency host; deviation nil
+E5,engineering,fp16 asset in build,done,,-7% ms vs fp32 XNNPACK; 16.8MB; dev 0.029px
 E6,engineering,Huber robust loss in solver,pending,,occlusion robustness
 E7,engineering,incremental window statistics,pending,,stride cost
+D1,domain_robust,F3 actor-scale + A2 audio norm dev,done,0.806,fused w0.5 face 0.696 audio 0.596
+D2,domain_robust,F1 direction features dev,done,0.796,fused w0.5 with A2; face 0.675
+D3,domain_robust,F2 intensity augmentation dev,done,0.798,fused w0.4 with A2; face 0.658
+D4,validation,CREMA-D v2 robust F3+A2 frozen,done,0.390,actors 1011-1015 gap -41.6pt
+D5,validation,CREMA-D v2 baseline F0+A0 frozen,done,0.339,gap -43.6pt

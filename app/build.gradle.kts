@@ -130,7 +130,38 @@ val downloadGlrModel by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(downloadFaceLandmarkerModel, downloadGlrModel) }
+// E5: fp16 GLR asset generated at build time from the SHA-pinned fp32
+// model by weight-only flatbuffer surgery (harness/glr_quantize.py).
+// Never committed. Requires python3 + numpy/flatbuffers/ai-edge-litert
+// (CI installs them); without them the task warns and the app falls
+// back to the fp32 asset at runtime. Measured: 33.4 -> 16.8 MB,
+// landmark deviation mean 0.03 px (results/glr-precision/).
+val glrFp16Model = layout.projectDirectory.file("src/main/assets/glr_fp16.tflite")
+val generateGlrFp16 by tasks.registering(Exec::class) {
+    dependsOn(downloadGlrModel)
+    inputs.file(glrModel)
+    inputs.file(layout.projectDirectory.file("../harness/glr_quantize.py"))
+    outputs.file(glrFp16Model)
+    isIgnoreExitValue = true
+    commandLine(
+        "python3",
+        layout.projectDirectory.file("../harness/glr_quantize.py").asFile.absolutePath,
+        glrModel.asFile.absolutePath,
+        glrFp16Model.asFile.absolutePath,
+        "fp16",
+    )
+    doLast {
+        if (!glrFp16Model.asFile.exists()) {
+            logger.warn(
+                "generateGlrFp16: fp16 asset not generated " +
+                    "(python3 deps missing?); runtime falls back to fp32",
+            )
+        }
+    }
+}
+tasks.named("preBuild") {
+    dependsOn(downloadFaceLandmarkerModel, downloadGlrModel, generateGlrFp16)
+}
 
 dependencies {
     implementation(libs.androidx.activity.compose)

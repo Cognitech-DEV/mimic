@@ -29,6 +29,15 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # E5: fp16 GLR asset is generated at build time (never committed)
+      - name: Set up Python for fp16 asset generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fp16 generation deps
+        run: pip install numpy flatbuffers ai-edge-litert
+
       - name: Lint, unit tests, debug APK
         run: gradle :app:lintDebug :app:testDebugUnitTest :app:assembleDebug --stacktrace
 

@@ -50,7 +50,10 @@ class GnmGlrFaceSource(
             val asset = "glr_${precision.name.lowercase()}.tflite"
             val model = loadAsset(asset) ?: loadAsset("glr_fp32.tflite")
                 ?: error("GLR model asset missing")
-            val options = Interpreter.Options().setNumThreads(4)
+            // E4: XNNPACK delegate on the CPU path (GPU toggle off is
+            // the development default); measured on host in
+            // results/experiment-matrix/ (pair 3). Phone fps unverified.
+            val options = Interpreter.Options().setNumThreads(4).setUseXNNPACK(true)
             if (useGpu && CompatibilityList().isDelegateSupportedOnThisDevice) {
                 gpuDelegate = GpuDelegate()
                 options.addDelegate(gpuDelegate)
