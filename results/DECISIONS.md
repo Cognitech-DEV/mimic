@@ -452,3 +452,15 @@ Written for later paper drafting; dates are decision dates.
   weights (voice rule-based), so not measured.
 - Weakest NEUTRAL recall 30%, ANGRY 41%; HAPPY 90%.
 - Actors 1021-1025 consumed. Archive: results/shipped-weights/.
+
+## 2026-12-24 Phase-1 retrospective + phase-2 plan
+Kiji called convergence then asked for retrospective before phase 2.
+Shipped clean weights measured val 60.0% face-only (actors
+1021-1025), -9.1pt vs research fused 69.1. Retrospective +
+phase-2 plan in results/retrospective-phase1.md: architecture and
+dual-number discipline validated; 80% dual target unmet (dev
+74.2/val 69.1, gap half passes); simple-model ceiling, RAVDESS
+weight license, unmeasured GLR device fps, fp16 asset gap, FEAR
+binding class. Phase-2 proposal: primary target = license-clean
+val >=75, CREMA-D full-corpus training pool first, deep-model A/B
+after data scale-up. Awaiting Kiji decisions listed in the doc.
