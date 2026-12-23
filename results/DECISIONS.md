@@ -440,3 +440,15 @@ Written for later paper drafting; dates are decision dates.
   landmark jitter noise floor.
 - Camera/audio clock offset calibration on device (skew figures are
   estimates until then); L2 registry implementation shape.
+
+## 2026-12-24 shipped-weights validation
+
+- Question: real accuracy of APK-shipped CREMA-D-only blendshape
+  logreg (trained 1011-1015) vs research best val 69.1%.
+- Zero-tuning on fresh actors 1021-1025 (410 clips): face 60.0%,
+  diff -9.1pt. Gap bundles face-only vs fusion, blendshape vs GNM,
+  CREMA-D-only vs multi-corpus training; actors differ from the
+  research number, not paired. Audio/fused not shipped as learned
+  weights (voice rule-based), so not measured.
+- Weakest NEUTRAL recall 30%, ANGRY 41%; HAPPY 90%.
+- Actors 1021-1025 consumed. Archive: results/shipped-weights/.

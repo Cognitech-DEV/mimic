@@ -1,0 +1,70 @@
+{
+  "actors": [
+    1021,
+    1022,
+    1023,
+    1024,
+    1025
+  ],
+  "clips_total": 410,
+  "clips_scored": 410,
+  "clips_no_face": 0,
+  "face_acc": 0.6,
+  "correct": 246,
+  "per_class": {
+    "ANGRY": {
+      "correct": 29,
+      "total": 70,
+      "recall": 0.4143
+    },
+    "DISGUST": {
+      "correct": 50,
+      "total": 70,
+      "recall": 0.7143
+    },
+    "FEAR": {
+      "correct": 42,
+      "total": 70,
+      "recall": 0.6
+    },
+    "HAPPY": {
+      "correct": 63,
+      "total": 70,
+      "recall": 0.9
+    },
+    "NEUTRAL": {
+      "correct": 18,
+      "total": 60,
+      "recall": 0.3
+    },
+    "SAD": {
+      "correct": 44,
+      "total": 70,
+      "recall": 0.6286
+    }
+  },
+  "per_actor": {
+    "1021": {
+      "n": 82,
+      "acc": 0.561
+    },
+    "1022": {
+      "n": 82,
+      "acc": 0.6098
+    },
+    "1023": {
+      "n": 82,
+      "acc": 0.7927
+    },
+    "1024": {
+      "n": 82,
+      "acc": 0.4024
+    },
+    "1025": {
+      "n": 82,
+      "acc": 0.6341
+    }
+  },
+  "research_best_val_fused": 0.691,
+  "diff_pt_vs_research": -9.1
+}

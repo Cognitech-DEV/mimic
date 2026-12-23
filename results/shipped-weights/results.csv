@@ -1,0 +1,12 @@
+metric,value
+shipped_face_acc,0.6
+correct,246
+clips_scored,410
+research_best_val_fused,0.691
+diff_pt,-9.1
+recall_ANGRY,0.4143
+recall_DISGUST,0.7143
+recall_FEAR,0.6
+recall_HAPPY,0.9
+recall_NEUTRAL,0.3
+recall_SAD,0.6286
