@@ -139,3 +139,29 @@ fun syncHealth(timings: List<SignalTiming>): SyncHealth {
     }
     return SyncHealth(sorted.size, median, jitter, dropped, meanLatency)
 }
+
+/**
+ * Estimates the offset between a stream clock and ELAPSED_REALTIME
+ * from paired observations (stream capture mid, elapsed arrival).
+ * Offset = median(elapsed - stream); uncertainty = MAD. Measured,
+ * never assumed zero; queueing bias is part of the uncertainty.
+ */
+class ClockOffsetEstimator(private val capacity: Int = 120) {
+    private val deltas = ArrayDeque<Long>()
+
+    @Synchronized
+    fun observe(streamMidNs: Long, elapsedNs: Long) {
+        deltas.addLast(elapsedNs - streamMidNs)
+        while (deltas.size > capacity) deltas.removeFirst()
+    }
+
+    /** (offsetNs, uncertaintyNs) or null before any observation. */
+    @Synchronized
+    fun estimate(): Pair<Long, Long>? {
+        if (deltas.isEmpty()) return null
+        val sorted = deltas.sorted()
+        val median = sorted[sorted.size / 2]
+        val mad = sorted.map { abs(it - median) }.sorted()[sorted.size / 2]
+        return median to mad
+    }
+}

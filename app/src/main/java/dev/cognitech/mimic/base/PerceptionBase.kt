@@ -85,3 +85,45 @@ class TimelineBuffer<T>(private val capacityMs: Long, private val timeOf: (T) ->
     @Synchronized
     fun clear() = items.clear()
 }
+
+/**
+ * ns-keyed timeline buffer (design §3): window membership by capture
+ * time, alignAt queries, hard sample cap. The ms [TimelineBuffer]
+ * remains for app windows; new L2/sync code uses this.
+ */
+class TimelineBufferNs<T>(
+    private val capacityNs: Long,
+    private val maxSamples: Int = 4096,
+    private val captureMidNs: (T) -> Long,
+) {
+    private val items = ArrayDeque<T>()
+
+    @Synchronized
+    fun add(item: T) {
+        items.addLast(item)
+        val cutoff = captureMidNs(item) - capacityNs
+        while (items.isNotEmpty() &&
+            (captureMidNs(items.first()) < cutoff || items.size > maxSamples)
+        ) {
+            items.removeFirst()
+        }
+    }
+
+    /** Items with capture mid in (endNs - windowNs, endNs], oldest first. */
+    @Synchronized
+    fun windowByCapture(endNs: Long, windowNs: Long): List<T> =
+        items.filter { captureMidNs(it) in (endNs - windowNs + 1)..endNs }
+
+    @Synchronized
+    fun alignAt(
+        requestedNs: Long,
+        toleranceNs: Long,
+        policy: AlignmentPolicy = AlignmentPolicy.NEAREST,
+    ): AlignedValue<T>? = alignAt(items.toList(), requestedNs, toleranceNs, policy, captureMidNs)
+
+    @Synchronized
+    fun snapshot(): List<T> = items.toList()
+
+    @Synchronized
+    fun clear() = items.clear()
+}
