@@ -40,3 +40,39 @@ Findings:
 Reproduce: harness/download_cremad.py, harness/extract_cremad.py
 (--actors subset supported), harness/validate_cross_corpus.py.
 CREMA-D attribution: Cao et al. 2014, ODbL 1.0 / DbCL 1.0.
+
+## GNM full-window frozen fusion validation (2026-12-23)
+
+Frozen config: GNM full-window mean+peak (766d), GB cal (select
+200 on RAVDESS, leave-self-out neutral calibration), audio logreg
+trained on RAVDESS, log-linear fusion w0.5 frozen. Trained on
+RAVDESS 6-class subset (excl. SURPRISE); CREMA-D 807 clips /
+10 actors, no parameter touched on CREMA-D. Weight curve below
+is diagnostic only, not tuning.
+
+| modality | RAVDESS LOAO (7-class ref) | CREMA-D |
+|---|---|---|
+| face | 69.0% | 42.8% |
+| audio | 51.9% | 23.3% |
+| fused w0.5 (frozen) | 77.5% | 40.6% |
+| fused w0.7 (diagnostic) | — | 44.2% |
+
+Per-class fused w0.5: ANGRY 17/138, DISGUST 38/138, FEAR 51/138,
+HAPPY 59/138, NEUTRAL 114/117, SAD 49/138. Face alone: NEUTRAL
+115/117, HAPPY 102/138, ANGRY 13/138, SAD 23/138.
+
+Findings:
+- Cross-corpus gap is -37 pt fused, far larger than blendshape
+  path's -17 pt. Fusion HURTS cross-corpus (40.6 < face 42.8)
+  because audio collapses (23.3%, near chance): RAVDESS audio
+  signature does not transfer to CREMA-D sentences/recording.
+- NEUTRAL/HAPPY transfer; ANGRY/SAD/FEAR face signatures do not.
+  Calibration fixed the earlier NEUTRAL 0% defect (now 98%).
+- Solver reproj 5.7 px on CREMA-D (better than RAVDESS 10.5):
+  extraction quality is not the failure; classifier/feature
+  distribution shift is.
+- 80% on RAVDESS LOAO would still imply ~43% held-out at this
+  gap. The target must be restated as dev + validation pair, and
+  closing the gap (domain-robust features, audio retraining data,
+  intensity variation) is now the binding constraint, not +2.5 pt
+  on dev.

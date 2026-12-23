@@ -366,6 +366,16 @@ Written for later paper drafting; dates are decision dates.
   (75.4% @ 28.5ms); GNM case = full-window temporal + solver v2.
   Report: results/experiment-matrix/e1-report.md.
 
+## 2026-12-23 — CREMA-D frozen fusion validation: gap -37pt
+
+- GNM full-window frozen config on CREMA-D: face 42.8 / audio
+  23.3 / fused w0.5 40.6% vs RAVDESS 69.0/51.9/77.5. Fusion hurts
+  cross-corpus (audio near chance). NEUTRAL/HAPPY transfer,
+  ANGRY/SAD/FEAR do not. Extraction fine (reproj 5.7px).
+- Implication: 80% dev LOAO alone is not a claimable target;
+  report dev+validation pair. Next pair should attack domain
+  shift (robust features / audio data) alongside dev accuracy.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
