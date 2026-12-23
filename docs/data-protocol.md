@@ -22,3 +22,9 @@
   recall 0% defect found (results/cross-corpus/).
 - GNM expression path: CREMA-D GLR extraction not yet run — next
   validation step for the 75.4% GB-cal-fusion config.
+
+## Dual-number target (Kiji, 2026-12-23)
+Target: dev LOAO >=80% AND validation gap <=15pt. Validation v2
+uses untouched CREMA-D actors (1001-1010 were used for diagnosis,
+no longer pure held-out). Each validation round consumes its actor
+set; rotate to fresh actors for the next frozen config.
