@@ -357,6 +357,15 @@ Written for later paper drafting; dates are decision dates.
   research/calibration, CREMA-D frozen validation only.
   Next: T2 temporal window; CREMA-D GLR extraction for validation.
 
+## 2026-12-23 — E1 ROI crop rejected; T2+E1 pair review
+
+- ROI-aligned crop hurts: fusion 70.2% vs center 75.4%, face
+  58.8 vs 64.4. GLR expects its training crop convention; tight
+  landmark-bbox crop is distribution shift, not free resolution.
+- Pair verdict: blendshape full-window Pareto-optimal today
+  (75.4% @ 28.5ms); GNM case = full-window temporal + solver v2.
+  Report: results/experiment-matrix/e1-report.md.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
