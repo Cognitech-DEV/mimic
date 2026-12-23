@@ -30,7 +30,17 @@ class GnmGlrFaceSource(
     private val precision: GlrPrecision,
     private val useGpu: Boolean,
     private val onError: (String) -> Unit,
+    /**
+     * Optional per-frame timing hook for benchmark mode:
+     * (preprocessMs, inferenceMs, totalMs). Null in normal use;
+     * does not change backend behaviour.
+     */
+    private val onFrameTiming: ((Double, Double, Double) -> Unit)? = null,
 ) : FacePerceptionSource {
+
+    /** Path actually in use, for benchmark labelling. Set in [start]. */
+    var delegateLabel: String = if (useGpu) "gpu-requested" else "cpu-xnnpack"
+        private set
     override val capabilities = FaceSourceCapabilities(
         sourceId = "gnm-glr-edge-xxs-${precision.name.lowercase()}",
         landmarkCount = 729,
@@ -57,6 +67,10 @@ class GnmGlrFaceSource(
             if (useGpu && CompatibilityList().isDelegateSupportedOnThisDevice) {
                 gpuDelegate = GpuDelegate()
                 options.addDelegate(gpuDelegate)
+                delegateLabel = "gpu"
+            } else if (useGpu) {
+                // Requested but unsupported: fell back to CPU XNNPACK.
+                delegateLabel = "cpu-xnnpack-gpu-unsupported"
             }
             interpreter = Interpreter(model, options)
         } catch (e: Exception) {
@@ -76,6 +90,7 @@ class GnmGlrFaceSource(
     /** Submit one upright front-camera frame; runs synchronously. */
     fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) {
         val itp = interpreter ?: return
+        val frameStartNs = SystemClock.elapsedRealtimeNanos()
         val scaled = Bitmap.createScaledBitmap(bitmap, INPUT, INPUT, true)
         val input = ByteBuffer.allocateDirect(INPUT * INPUT * 3)
             .order(ByteOrder.nativeOrder())
@@ -87,11 +102,18 @@ class GnmGlrFaceSource(
             input.put((px and 0xFF).toByte())
         }
         input.rewind()
+        val preprocessDoneNs = SystemClock.elapsedRealtimeNanos()
         val landmarks = Array(1) { Array(729) { FloatArray(2) } }
         val variances = Array(1) { Array(729) { FloatArray(1) } }
         itp.runForMultipleInputsOutputs(
             arrayOf(input),
             mapOf(0 to landmarks, 1 to variances),
+        )
+        val inferenceDoneNs = SystemClock.elapsedRealtimeNanos()
+        onFrameTiming?.invoke(
+            (preprocessDoneNs - frameStartNs) / 1e6,
+            (inferenceDoneNs - preprocessDoneNs) / 1e6,
+            (inferenceDoneNs - frameStartNs) / 1e6,
         )
         val flat = FloatArray(729 * 3)
         val uncertainties = FloatArray(729)

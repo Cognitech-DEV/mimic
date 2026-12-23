@@ -1,6 +1,7 @@
 package dev.cognitech.mimic.ui
 
 import android.Manifest
+import android.util.Log
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,7 +33,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import dev.cognitech.mimic.base.GnmGlrFaceSource
 import dev.cognitech.mimic.camera.CameraPreview
+import dev.cognitech.mimic.core.BenchmarkGate
+import dev.cognitech.mimic.core.BenchmarkSession
+import dev.cognitech.mimic.core.BenchmarkSnapshot
+import dev.cognitech.mimic.core.BenchmarkVerdict
+import dev.cognitech.mimic.core.GlrPrecision
+import dev.cognitech.mimic.core.formatBenchmarkLogLine
 import dev.cognitech.mimic.emotion.EmotionEstimate
 import dev.cognitech.mimic.base.MicAudioSource
 import dev.cognitech.mimic.core.Settings
@@ -98,6 +106,66 @@ private fun TrackingScreen() {
     val emotionEngine = remember { WindowedEmotionEngine() }
     val settings = remember { Settings(context) }
     var gpuEnabled by remember { mutableStateOf(settings.gpuAcceleration) }
+    // GLR benchmark mode (research path; MediaPipe stays the default
+    // main path). Toggling it or the GPU switch starts a fresh
+    // session for that path: fp16 + CPU XNNPACK, or fp16 + GPU.
+    var benchmarkEnabled by remember { mutableStateOf(false) }
+    var benchmarkSnapshot by remember { mutableStateOf<BenchmarkSnapshot?>(null) }
+    var benchmarkConfig by remember { mutableStateOf("") }
+    val benchmarkSession = remember(benchmarkEnabled, gpuEnabled) { BenchmarkSession() }
+    var lastBenchmarkLogMs by remember { mutableLongStateOf(0L) }
+    val glrSource = remember(benchmarkEnabled, gpuEnabled) {
+        if (!benchmarkEnabled) {
+            null
+        } else {
+            var sourceRef: GnmGlrFaceSource? = null
+            GnmGlrFaceSource(
+                context = context,
+                precision = GlrPrecision.FP16,
+                useGpu = gpuEnabled,
+                onError = { message -> error = message },
+                onFrameTiming = { preprocessMs, inferenceMs, totalMs ->
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    benchmarkSession.record(now, preprocessMs, inferenceMs, totalMs)
+                    val snapshot = benchmarkSession.snapshot(now)
+                    benchmarkSnapshot = snapshot
+                    benchmarkConfig =
+                        "glr-fp16-${sourceRef?.delegateLabel ?: "unknown"}"
+                    if (now - lastBenchmarkLogMs >= 5_000L) {
+                        lastBenchmarkLogMs = now
+                        Log.i(
+                            "MimicBenchmark",
+                            formatBenchmarkLogLine(benchmarkConfig, snapshot),
+                        )
+                    }
+                },
+            ).also { source ->
+                sourceRef = source
+                source.start { observation ->
+                    latest = TrackingResult(observation, 0L, 448, 448)
+                }
+            }
+        }
+    }
+    DisposableEffect(glrSource) {
+        onDispose {
+            glrSource?.let { source ->
+                val snapshot = benchmarkSession.snapshot(
+                    android.os.SystemClock.elapsedRealtime(),
+                )
+                if (snapshot.frames > 0) {
+                    Log.i(
+                        "MimicBenchmark",
+                        "FINAL " + formatBenchmarkLogLine(
+                            "glr-fp16-${source.delegateLabel}",
+                            snapshot,
+                        ),
+                    )
+                }
+                source.close()
+            }
+        }
+    }
 
     val tracker = remember(gpuEnabled) {
         MediaPipeFaceTracker(
@@ -146,7 +214,11 @@ private fun TrackingScreen() {
         CameraPreview(
             modifier = Modifier.fillMaxSize(),
             onFrame = { bitmap, timestampMs, captureNs ->
-                    tracker.onFrame(bitmap, timestampMs, captureNs)
+                    if (benchmarkEnabled) {
+                        glrSource?.onFrame(bitmap, timestampMs, captureNs)
+                    } else {
+                        tracker.onFrame(bitmap, timestampMs, captureNs)
+                    }
                 },
         )
 
@@ -213,6 +285,70 @@ private fun TrackingScreen() {
                         settings.gpuAcceleration = it
                     },
                 )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GLR benchmark (fp16)", color = Color.White)
+                Switch(
+                    checked = benchmarkEnabled,
+                    onCheckedChange = {
+                        benchmarkEnabled = it
+                        benchmarkSnapshot = null
+                        lastBenchmarkLogMs = 0L
+                    },
+                )
+            }
+            if (benchmarkEnabled) {
+                val snapshot = benchmarkSnapshot
+                if (snapshot == null || snapshot.frames == 0) {
+                    Text(
+                        "benchmark warming up ($benchmarkConfig)…",
+                        color = Color(0xFFFFF59D),
+                    )
+                } else {
+                    Text(
+                        "$benchmarkConfig  t=${snapshot.elapsedMs / 1000}s" +
+                            "  frames=${snapshot.frames}",
+                        color = Color(0xFFFFF59D),
+                    )
+                    Text(
+                        "sustained %.1f fps (gate ≥%.0f)  overall %.1f fps".format(
+                            snapshot.sustainedFps,
+                            BenchmarkGate.SUSTAINED_FPS_GATE,
+                            snapshot.overallFps,
+                        ),
+                        color = Color.White,
+                    )
+                    Text(
+                        "total mean %.1f ms p95 %.1f ms".format(
+                            snapshot.totalLatency.meanMs,
+                            snapshot.totalLatency.p95Ms,
+                        ),
+                        color = Color.White,
+                    )
+                    Text(
+                        "infer mean %.1f ms p95 %.1f ms  pre mean %.1f ms".format(
+                            snapshot.inferenceLatency.meanMs,
+                            snapshot.inferenceLatency.p95Ms,
+                            snapshot.preprocessLatency.meanMs,
+                        ),
+                        color = Color.White,
+                    )
+                    Text(
+                        "10s buckets fps: " +
+                            snapshot.buckets.joinToString(" ") { "%.1f".format(it.fps) },
+                        color = Color.White,
+                    )
+                    Text(
+                        "throttle ratio " +
+                            (snapshot.throttleRatio?.let { "%.2f".format(it) } ?: "n/a") +
+                            "  verdict ${snapshot.verdict}",
+                        color = when (snapshot.verdict) {
+                            BenchmarkVerdict.PASS -> Color(0xFFB9F6CA)
+                            BenchmarkVerdict.FAIL -> Color(0xFFFF8A80)
+                            else -> Color(0xFFFFF59D)
+                        },
+                    )
+                }
             }
             error?.let { Text("error: $it", color = Color(0xFFFF8A80)) }
         }
