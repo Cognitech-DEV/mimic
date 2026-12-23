@@ -376,6 +376,16 @@ Written for later paper drafting; dates are decision dates.
   report dev+validation pair. Next pair should attack domain
   shift (robust features / audio data) alongside dev accuracy.
 
+## 2026-12-23 — CREMA-D layer visualization figures
+
+- Kiji asked for face-image results on CREMA-D uploaded to GitHub:
+  L1/L2 nine-panel figures for 6 emotions (actor 1001, sentence
+  IEO, peak frames) + overview in results/layer-viz-cremad/,
+  script harness/visualize_layers_cremad.py. CREMA-D ODbL/DbCL
+  permits redistribution with attribution (unlike RAVDESS).
+  Actor 1001 already used in diagnosis; no fresh validation-v2
+  actors consumed.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
