@@ -153,7 +153,14 @@ private fun LiveScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf(OverlayMode.LANDMARKS) }
     var menuOpen by remember { mutableStateOf(false) }
-    val engine = remember { WindowedEmotionEngine() }
+    val engine = remember {
+        val json = runCatching {
+            context.assets.open("emotion_classifier.json").bufferedReader().readText()
+        }.getOrNull()
+        if (json != null) WindowedEmotionEngine(
+            faceEstimator = dev.cognitech.mimic.emotion.LearnedEmotionEstimator(json),
+        ) else WindowedEmotionEngine()
+    }
     val tracker = remember {
         MediaPipeFaceTracker(
             context = context,

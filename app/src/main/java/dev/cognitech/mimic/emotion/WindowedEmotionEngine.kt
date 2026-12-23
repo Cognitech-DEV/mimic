@@ -14,8 +14,8 @@ import kotlin.math.sqrt
  * voiced frames, decision stride 250 ms, late fusion via
  * [WeightedEmotionFusion]. Cold start is progressive: short windows
  * produce estimates immediately, confidence scales with window fill.
- * Classifiers are rule-based placeholders until the learned-weight
- * license question is resolved; swapping them does not change wiring.
+ * Face classifier is learned (CREMA-D-only weights, see
+ * LearnedEmotionEstimator); voice remains rule-based arousal-led.
  */
 class WindowedEmotionEngine(
     private val faceEstimator: EmotionEstimator = RuleBasedEmotionEstimator(smoothing = 0f),
@@ -52,9 +52,11 @@ class WindowedEmotionEngine(
     private fun faceEstimate(obs: List<FaceObservation>): EmotionEstimate? {
         if (obs.isEmpty()) return null
         val names = obs.last().blendshapes.keys
-        val merged = names.associateWith { name ->
+        val merged = mutableMapOf<String, Float>()
+        for (name in names) {
             val values = obs.map { it.blendshapes[name] ?: 0f }
-            (values.average().toFloat() + (values.maxOrNull() ?: 0f)) / 2f
+            merged[name] = values.average().toFloat()
+            merged["$name#peak"] = values.maxOrNull() ?: 0f
         }
         return faceEstimator.estimate(merged)
     }
