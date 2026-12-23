@@ -416,6 +416,17 @@ Written for later paper drafting; dates are decision dates.
 - Kiji: no GitHub Actions. Workflows are workflow_dispatch-only,
   self-hosted; pushes trigger nothing hosted.
 
+## 2026-12-23 — Pair4: multi-corpus closes gap, dev now binding
+
+- Multi-corpus training (RAVDESS+CREMA-D 1001-1015, validate
+  1016-1020): GNM fused dev 74.2 / val 69.1, gap -5.1pt (was
+  -41.6). Gap half of dual target passes, dev half fails.
+  Audio val 24.4->53.0: collapse was training data, not features.
+- GNM now validation leader; MediaPipe stays default main path,
+  GNM research path pending device fps gate (benchmark mode in
+  app, desktop proxy ratios only). FEAR binding class (33/69).
+- Validation actors 1016-1020 consumed; next round fresh actors.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).

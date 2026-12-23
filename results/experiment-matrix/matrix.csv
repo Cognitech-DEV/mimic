@@ -34,3 +34,7 @@ D2,domain_robust,F1 direction features dev,done,0.796,fused w0.5 with A2; face 0
 D3,domain_robust,F2 intensity augmentation dev,done,0.798,fused w0.4 with A2; face 0.658
 D4,validation,CREMA-D v2 robust F3+A2 frozen,done,0.390,actors 1011-1015 gap -41.6pt
 D5,validation,CREMA-D v2 baseline F0+A0 frozen,done,0.339,gap -43.6pt
+D6,domain,multi-corpus train GNM F3,done,0.742,val 0.691 gap -5.1pt
+D7,domain,multi-corpus blendshape+L2,done,0.742,val 0.644 gap -9.8pt
+D8,domain,L2 only semantic,done,0.738,val 0.626
+E8,engineering,GLR benchmark mode in app,done,,device fps owed
