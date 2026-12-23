@@ -129,6 +129,8 @@ class GnmGlrFaceSource(
             FaceObservation(
                 timestampMs, flat, emptyMap(), null,
                 uncertainties = uncertainties,
+                frameWidth = INPUT,
+                frameHeight = INPUT,
                 timing = SignalTiming(
                     captureStartNs = captureNs,
                     captureEndNs = captureNs,

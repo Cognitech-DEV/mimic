@@ -20,6 +20,9 @@ data class FaceObservation(
     val uncertainties: FloatArray? = null,
     /** Capture/production timing; see base.SignalTiming. */
     val timing: SignalTiming? = null,
+    /** Upright analysis-frame size landmarks are normalized against; 0 = unknown. */
+    val frameWidth: Int = 0,
+    val frameHeight: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

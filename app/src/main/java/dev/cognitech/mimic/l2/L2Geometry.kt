@@ -19,10 +19,17 @@ data class SignalHeader(val timing: SignalTiming?, val confidence: Float, val so
 class CanonicalTransform(
     val cx: Float, val cy: Float, val scale: Float,
     val cos: Float, val sin: Float,
+    /** Frame width/height; normalized x is scaled by this so canonical
+     *  geometry is isotropic (x and y normalized by different lengths
+     *  otherwise shear every derived field). */
+    val aspect: Float = 1f,
 ) {
-    fun toCanonicalX(x: Float, y: Float): Float = ((x - cx) * cos + (y - cy) * sin) / scale
-    fun toCanonicalY(x: Float, y: Float): Float = (-(x - cx) * sin + (y - cy) * cos) / scale
-    fun toImageX(x: Float, y: Float): Float = cx + scale * (x * cos - y * sin)
+    fun toCanonicalX(x: Float, y: Float): Float =
+        (((x - cx) * aspect) * cos + (y - cy) * sin) / scale
+    fun toCanonicalY(x: Float, y: Float): Float =
+        (-((x - cx) * aspect) * sin + (y - cy) * cos) / scale
+    fun toImageX(x: Float, y: Float): Float =
+        cx + scale * (x * cos - y * sin) / aspect
     fun toImageY(x: Float, y: Float): Float = cy + scale * (x * sin + y * cos)
 }
 
@@ -46,6 +53,7 @@ fun canonicalize(
     leftEyeIdx: Int = -1,
     rightEyeIdx: Int = -1,
     out: FloatArray? = null,
+    aspect: Float = 1f,
 ): CanonicalLandmarks {
     val n = landmarks.size / 3
     require(n > 0) { "no landmarks" }
@@ -54,18 +62,18 @@ fun canonicalize(
     cx /= n; cy /= n
     var rms = 0f
     for (i in 0 until n) {
-        val dx = landmarks[i * 3] - cx; val dy = landmarks[i * 3 + 1] - cy
+        val dx = (landmarks[i * 3] - cx) * aspect; val dy = landmarks[i * 3 + 1] - cy
         rms += dx * dx + dy * dy
     }
     val scale = sqrt(rms / n).coerceAtLeast(1e-6f)
     var cos = 1f; var sin = 0f
     if (leftEyeIdx in 0 until n && rightEyeIdx in 0 until n) {
-        val dx = landmarks[rightEyeIdx * 3] - landmarks[leftEyeIdx * 3]
+        val dx = (landmarks[rightEyeIdx * 3] - landmarks[leftEyeIdx * 3]) * aspect
         val dy = landmarks[rightEyeIdx * 3 + 1] - landmarks[leftEyeIdx * 3 + 1]
         val len = sqrt(dx * dx + dy * dy)
         if (len > 1e-6f) { cos = dx / len; sin = dy / len }
     }
-    val t = CanonicalTransform(cx, cy, scale, cos, sin)
+    val t = CanonicalTransform(cx, cy, scale, cos, sin, aspect)
     val xy = if (out != null && out.size == n * 2) out else FloatArray(n * 2)
     for (i in 0 until n) {
         xy[i * 2] = t.toCanonicalX(landmarks[i * 3], landmarks[i * 3 + 1])
@@ -101,8 +109,27 @@ fun convexHull(xy: FloatArray): IntArray {
     return hull.toIntArray()
 }
 
-/** Face-boundary polygon in canonical space (xy pairs, CCW). */
+/** MediaPipe face-oval contour: 36 ordered landmark indices. */
+val FACE_OVAL_INDICES = intArrayOf(
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+    397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+    172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+)
+
+/**
+ * Face-boundary polygon in canonical space (xy pairs). Uses the real
+ * face-oval contour when the backend provides it (MediaPipe 478);
+ * convex hull is only a fallback for other backends (GLR 729).
+ */
 fun faceBoundary(c: CanonicalLandmarks): FloatArray {
+    if (c.count >= 468) {
+        val out = FloatArray(FACE_OVAL_INDICES.size * 2)
+        for (i in FACE_OVAL_INDICES.indices) {
+            val idx = FACE_OVAL_INDICES[i]
+            out[i * 2] = c.xy[idx * 2]; out[i * 2 + 1] = c.xy[idx * 2 + 1]
+        }
+        return out
+    }
     val hull = convexHull(c.xy)
     val out = FloatArray(hull.size * 2)
     for (i in hull.indices) { out[i * 2] = c.xy[hull[i] * 2]; out[i * 2 + 1] = c.xy[hull[i] * 2 + 1] }

@@ -48,7 +48,17 @@ fun FaceOverlay(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        fun img(x: Float, y: Float) = Offset(x * w, y * h)
+        // FILL_CENTER: preview scales the frame to cover the canvas and
+        // center-crops the overflow. Landmarks are normalized to the
+        // upright analysis frame, so apply the same scale+offset —
+        // plain x*w/y*h stretches whenever aspects differ (the bug
+        // that squashed Voronoi and dropped gaze points below the eyes).
+        val fw = if (observation.frameWidth > 0) observation.frameWidth.toFloat() else 480f
+        val fh = if (observation.frameHeight > 0) observation.frameHeight.toFloat() else 640f
+        val scale = maxOf(w / fw, h / fh)
+        val offX = (w - fw * scale) / 2f
+        val offY = (h - fh * scale) / 2f
+        fun img(x: Float, y: Float) = Offset(offX + x * fw * scale, offY + y * fh * scale)
         when (mode) {
             OverlayMode.LANDMARKS -> {
                 val flat = observation.landmarks
@@ -69,7 +79,7 @@ fun FaceOverlay(
                         drawCircle(Vermillion, 3.5f, c)
                         drawLine(
                             Vermillion, c,
-                            Offset(c.x + g.yawRad * w * 0.25f, c.y + g.pitchRad * h * 0.25f),
+                            Offset(c.x + g.yawRad * fw * scale * 0.25f, c.y + g.pitchRad * fh * scale * 0.25f),
                             strokeWidth = 3f,
                         )
                     }
@@ -79,7 +89,7 @@ fun FaceOverlay(
                 val header = SignalHeader(observation.timing, 1f, "ui")
                 val iris = if (observation.landmarks.size >= 474 * 3) 468 to 473 else -1 to -1
                 val c: CanonicalLandmarks =
-                    canonicalize(observation.landmarks, header, iris.first, iris.second)
+                    canonicalize(observation.landmarks, header, iris.first, iris.second, aspect = fw / fh)
                 fun can(x: Float, y: Float): Offset {
                     val ix = c.transform.toImageX(x, y)
                     val iy = c.transform.toImageY(x, y)

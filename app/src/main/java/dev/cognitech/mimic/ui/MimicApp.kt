@@ -329,8 +329,12 @@ private fun BenchmarkScreen() {
                     gpuEnabled = it; settings.gpuAcceleration = it
                 })
             }
+            Text(
+                "Records benchmark session data (fps / latency / thermal " +
+                    "throttling) — not video. Camera frames are never stored.",
+            )
             Button(onClick = { running = !running; snapshot = null }) {
-                Text(if (running) "Stop recording" else "Start recording")
+                Text(if (running) "Stop session" else "Record session")
             }
             Spacer(Modifier.height(10.dp))
             val snap = snapshot

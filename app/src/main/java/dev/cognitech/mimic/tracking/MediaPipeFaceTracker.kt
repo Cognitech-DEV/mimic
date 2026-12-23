@@ -120,6 +120,8 @@ class MediaPipeFaceTracker(
                     landmarks = flat,
                     blendshapes = blendshapes,
                     transformationMatrix = null,
+                    frameWidth = inputWidth,
+                    frameHeight = inputHeight,
                     timing = synchronized(pendingCaptureNs) {
                         pendingCaptureNs.remove(result.timestampMs())
                     }?.let { captureNs ->
