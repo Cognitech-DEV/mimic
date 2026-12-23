@@ -26,6 +26,13 @@ Model weights are never committed; fetch/generate them per
 app/build.gradle.kts (fp32 SHA-pinned download + fp16 surgery).
 """
 import argparse
+import os
+
+# Single-thread BLAS: solver matrices are small; multithreaded BLAS
+# only adds oversubscription noise (measured: seconds vs ~0.1 s).
+# GLR thread counts are set explicitly on the interpreter instead.
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 import csv
 import json
 import pathlib

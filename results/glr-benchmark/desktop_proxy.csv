@@ -1,0 +1,11 @@
+section,config,n,latency_ms_mean,latency_ms_median,latency_ms_p95,host_fps_from_median,host,note
+glr_fp16,xnnpack=off threads=1,12,3835.72,3851.03,5030.17,0.26,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=off threads=2,12,3357.28,3213.47,4516.58,0.31,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=off threads=4,12,3633.14,3542.17,4687.83,0.28,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=off threads=8,12,3913.36,3898.03,5185.17,0.26,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=on threads=1,12,1247.21,1287.32,1993.3,0.78,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=on threads=2,12,1364.29,1307.2,2268.96,0.76,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=on threads=4,12,846.28,851.52,1021.68,1.17,Linux x86_64 x86_64,desktop proxy only; not phone fps
+glr_fp16,xnnpack=on threads=8,12,741.93,736.49,966.53,1.36,Linux x86_64 x86_64,desktop proxy only; not phone fps
+solver,cold iters=4,12,167.845,185.688,241.004,5.4,Linux x86_64 x86_64,desktop proxy only; not phone fps
+solver,warm iters=4,12,117.137,108.647,237.979,9.2,Linux x86_64 x86_64,desktop proxy only; not phone fps
