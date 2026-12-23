@@ -402,6 +402,20 @@ Written for later paper drafting; dates are decision dates.
   build time (byte-identical verified), -7% ms, half size.
   Report: results/experiment-matrix/pair3-report.md.
 
+## 2026-12-23 — UI/L2/sync implementation; Actions disabled
+
+- Four-screen UI (Live/Benchmark/Calibrate/Settings, indigo/
+  vermillion), overlay dropdown six modes with lazy L2 derivation,
+  L2 geometry (canonical, Voronoi face-boundary-clipped, Delaunay
+  strain, contours, symmetry, gaze, head pose), ns TimelineBuffer,
+  ClockOffsetEstimator. L2 unit tests pass locally (kotlinc+JUnit,
+  6 tests). Full Gradle build not yet verified: sandbox Java
+  localhost sockets hang (Gradle daemon cannot connect) and pop-os
+  load was ~17/14 cores (CI priority, deferred). Verify on pop-os
+  or device before claiming CI-green.
+- Kiji: no GitHub Actions. Workflows are workflow_dispatch-only,
+  self-hosted; pushes trigger nothing hosted.
+
 ## Open questions
 
 - Learned-weight license/data source (RAVDESS-trained weights).
