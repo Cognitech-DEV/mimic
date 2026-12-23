@@ -9,7 +9,8 @@ F1,fusion,face only,done,0.610,
 F2,fusion,face+audio w0.5,done,0.725,
 F3,fusion,face+audio w0.7,done,0.683,
 T1,temporal,3 frames mean+peak,done,0.610,
-T2,temporal,full window stats+ dynamics,pending,,needs GLR frame sequence cache
+T2,temporal,GNM full-window mean+peak,done,0.775,fused w0.5 face 0.690
+T2b,temporal,GNM full dynamics 3447d,done,0.575,selection noise collapse
 L1,l2_features,head pose trajectory,pending,,solver v2 pose output
 L2,l2_features,gaze vector,pending,,MediaPipe iris path
 L3,l2_features,AU phase + strain/symmetry,pending,,L2 implementation
@@ -22,8 +23,8 @@ P1,precision,GLR fp16,done,,dev 0.03px
 P2,precision,GLR int8,done,,dev 1.26px not usable
 W1,window,face3s/audio4s late fusion,done,0.688,blendshape path
 E1,engineering,ROI-aligned crop vs center crop,done,0.702,fusion w0.4; dominated, crop-convention mismatch
-E2,engineering,keyframe selection (blendshape-triggered GLR),pending,,speed xN
-E3,engineering,solver warm start + 200d reduced basis,pending,,solve ms
+E2,engineering,keyframe selection 50%/25%,done,0.752,fused; dominated by blendshape path
+E3,engineering,solver warm start + 200d reduced,done,0.777,solve 14.1->3.4/2.2 ms no loss
 E4,engineering,XNNPACK delegate,pending,,inference ms
 E5,engineering,fp16 asset in build (no fp32 fallback),pending,,size/bandwidth
 E6,engineering,Huber robust loss in solver,pending,,occlusion robustness
