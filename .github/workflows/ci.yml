@@ -1,9 +1,7 @@
-name: CI
+name: CI (manual, self-hosted only — Kiji 2026-12-23: no GitHub-hosted minutes)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     steps:
       - uses: actions/checkout@v4
 
