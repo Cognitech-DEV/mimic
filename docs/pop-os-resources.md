@@ -245,3 +245,8 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   harness venv python on PATH) in existing `~/mimic-build` tree;
   source tarball refreshed (`mimic-src.tgz`). No new directories/
   downloads/ports/services; restore unchanged.
+- 2026-12-25 08:04 JST: README rework (research-led main README,
+  ENGINEERING.md, docs/self-improvement.md; 7 UI design screenshots
+  copied into repo docs/assets/ui/). Docs-only, no pop-os build or
+  harness run; no new directories/downloads/ports/services on pop-os;
+  restore unchanged.
