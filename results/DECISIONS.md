@@ -648,3 +648,12 @@ GpuDelegate + Interpreter directly, fall back to CPU-XNNPACK only
 on a real init exception, recording exception class + message in
 the delegate_fallback event. Whether Fold8 GPU actually runs GLR
 (and at what fps) is now answerable from the next benchmark log.
+
+## 2026-12-24 — Debug log collection gate (Kiji)
+Kiji: a Settings button starts collection, operate, tap again to
+stop and download the latest segment. Implemented: Start collecting /
+Stop & export shared by Settings+Benchmark, live elapsed/event-count
+indicator, segment-only export by seq range, nothing recorded
+outside a segment (collection_start carries device/build/calibration
+snapshot), unmatched segment resumes after process death, clear
+refused while collecting.

@@ -38,3 +38,18 @@ Measurements and aggregates only. Never camera frames, audio,
 landmarks, calibration baseline values, or identity information.
 Stored app-private, size-capped (2 MB rotation), clearable in
 Settings; leaves the device only via the user-driven share sheet.
+
+## Collection gate (Kiji, 2026-12-24)
+
+Nothing is recorded by default. Settings and Benchmark share one
+two-state control: **Start collecting** begins a segment
+(`collection_start`, carrying the device/build/calibration snapshot
+so the segment is self-contained), the UI shows elapsed time and
+event count while collecting, and **Stop & export** records
+`collection_end` and exports only that segment (seq range from
+`collection_start`), never older sessions. Events outside a segment
+are dropped, except `export_header`/`log_cleared` written by the
+export/clear paths themselves. Clear is refused while collecting.
+An unmatched `collection_start` at init (process killed
+mid-collection) resumes the segment. `export_header` carries
+`segment_start_seq` plus coverage of the segment only.

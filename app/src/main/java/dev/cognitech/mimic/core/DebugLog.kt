@@ -30,6 +30,14 @@ import java.util.Locale
  * app_end before the next app_start means the previous process was
  * killed; app_start reports that as previous_session_closed=false.
  *
+ * Collection gate (Kiji, 2026-12-24): nothing is recorded until
+ * the user taps Start collecting (Settings or Benchmark); Stop &
+ * export ends the segment and exports only that segment (seq
+ * range). `collection_start` carries the device/build/calibration
+ * snapshot so a segment is self-contained even though app_start
+ * before it was not recorded. An unmatched collection_start found
+ * at init (process killed mid-collection) resumes collecting.
+ *
  * Privacy contract: events contain measurements and aggregates only
  * (fps/latency/thermal series, backend/delegate labels, emotion
  * probability aggregates, sync quality, device model). Camera frames,
@@ -57,6 +65,84 @@ object DebugLog {
     private var sessionId: String = UUID.randomUUID().toString()
     private var appStartedAtMs: Long? = null
     private var appEnded = true
+    private var collecting = false
+    private var collectionId: String? = null
+    private var collectionStartedAtMs: Long? = null
+    private var collectionStartSeq: Long? = null
+
+    /** Snapshot for the Start/Stop UI (both tabs poll this). */
+    data class CollectionState(
+        val collecting: Boolean,
+        val collectionId: String?,
+        val startedAtMs: Long?,
+        val startSeq: Long?,
+        val eventCount: Long,
+    )
+
+    @Synchronized
+    fun collectionState(): CollectionState = CollectionState(
+        collecting = collecting,
+        collectionId = collectionId,
+        startedAtMs = collectionStartedAtMs,
+        startSeq = collectionStartSeq,
+        eventCount = if (collecting && collectionStartSeq != null) {
+            (nextSeq - collectionStartSeq!!).coerceAtLeast(0)
+        } else 0L,
+    )
+
+    @Synchronized
+    fun isCollecting(): Boolean = collecting
+
+    /** Begin a collection segment; no-op if already collecting. */
+    @Synchronized
+    fun startCollection(context: Context): CollectionState {
+        init(context)
+        if (collecting) return collectionState()
+        collecting = true
+        collectionId = UUID.randomUUID().toString()
+        collectionStartedAtMs = System.currentTimeMillis()
+        collectionStartSeq = nextSeq
+        record(
+            "collection_start",
+            deviceAndAppFields(context) + calibrationStatusFields(context) + mapOf(
+                "collection_id" to collectionId,
+            ),
+        )
+        return collectionState()
+    }
+
+    /**
+     * End the segment and export only it (collection_start..
+     * collection_end by seq). Returns null when not collecting.
+     */
+    @Synchronized
+    fun stopCollectionAndExport(context: Context): File? {
+        if (!collecting) return null
+        val startSeq = collectionStartSeq ?: nextSeq
+        val started = collectionStartedAtMs ?: System.currentTimeMillis()
+        record(
+            "collection_end",
+            mapOf(
+                "collection_id" to collectionId,
+                "duration_ms" to (System.currentTimeMillis() - started)
+                    .coerceAtLeast(0),
+                "segment_event_count" to (nextSeq - startSeq),
+            ),
+        )
+        collecting = false
+        val segment = storedLines().filter {
+            (parseJsonLongField(it, "seq") ?: 0L) >= startSeq
+        }
+        collectionId = null
+        collectionStartedAtMs = null
+        collectionStartSeq = null
+        return writeExport(context, segment, startSeq)
+    }
+
+    private fun storedLines(): List<String> =
+        logFile?.takeIf { it.exists() && it.length() > 0 }
+            ?.readLines()?.filter { it.isNotBlank() }
+            ?: memoryLines.toList()
 
     /**
      * First call per app session records `app_start` (build identity,
@@ -86,6 +172,20 @@ object DebugLog {
                 (memoryLines.mapNotNull { parseJsonLongField(it, "seq") }
                     .maxOrNull() ?: 0L) + 1,
             )
+            // Resume an unmatched collection (killed mid-segment).
+            val lastStart = memoryLines.indexOfLast {
+                parseJsonStringField(it, "type") == "collection_start"
+            }
+            val lastEnd = memoryLines.indexOfLast {
+                parseJsonStringField(it, "type") == "collection_end"
+            }
+            if (lastStart > lastEnd) {
+                val line = memoryLines[lastStart]
+                collecting = true
+                collectionId = parseJsonStringField(line, "collection_id")
+                collectionStartedAtMs = parseJsonLongField(line, "ts_ms")
+                collectionStartSeq = parseJsonLongField(line, "seq")
+            }
         }
         if (appStartedAtMs != null && !appEnded) return
         if (appEnded && appStartedAtMs != null) {
@@ -130,6 +230,12 @@ object DebugLog {
      */
     @Synchronized
     fun record(type: String, fields: Map<String, Any?> = emptyMap()): String {
+        // Collection gate: outside a segment nothing is recorded
+        // (export_header/log_cleared are written by export/clear
+        // paths themselves and always land).
+        if (!collecting && type != "export_header" && type != "log_cleared") {
+            return ""
+        }
         val safe = fields.filterKeys { it !in RESERVED_KEYS }
         val line = encodeJsonLine(
             type = type,
@@ -161,7 +267,8 @@ object DebugLog {
 
     /** Clear stored events; the clear itself is logged (seq rises). */
     @Synchronized
-    fun clear() {
+    fun clear(): Boolean {
+        if (collecting) return false
         val coverage = logCoverage(memoryLines.toList())
         memoryLines.clear()
         runCatching { logFile?.delete() }
@@ -173,6 +280,7 @@ object DebugLog {
                 "cleared_last_ts_ms" to coverage["last_ts_ms"],
             ),
         )
+        return true
     }
 
     /**
@@ -185,19 +293,34 @@ object DebugLog {
     @Synchronized
     fun exportFile(context: Context): File {
         init(context)
+        // Export the latest collection segment when one exists;
+        // otherwise everything stored (pre-gate logs).
+        val stored = storedLines()
+        val lastStartSeq = stored.lastOrNull {
+            parseJsonStringField(it, "type") == "collection_start"
+        }?.let { parseJsonLongField(it, "seq") }
+        val segment = if (lastStartSeq != null) {
+            stored.filter { (parseJsonLongField(it, "seq") ?: 0L) >= lastStartSeq }
+        } else stored
+        return writeExport(context, segment, lastStartSeq)
+    }
+
+    private fun writeExport(
+        context: Context,
+        segment: List<String>,
+        segmentStartSeq: Long?,
+    ): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val out = File(dir, "mimic-debug-$stamp.jsonl")
-        val stored = logFile?.takeIf { it.exists() && it.length() > 0 }
-            ?.readLines()?.filter { it.isNotBlank() }
-            ?: memoryLines.toList()
-        val coverage = logCoverage(stored)
+        val coverage = logCoverage(segment)
         val header = record(
             "export_header",
             deviceAndAppFields(context) + calibrationStatusFields(context) +
                 coverage + mapOf(
                     "export_file_name" to out.name,
-                    "event_count_including_export" to stored.size + 1,
+                    "segment_start_seq" to segmentStartSeq,
+                    "event_count_including_export" to segment.size + 1,
                     "privacy" to "measurements and aggregates only; " +
                         "no camera frames, no audio, no landmarks, " +
                         "no calibration values, no identity information",
@@ -206,7 +329,7 @@ object DebugLog {
         out.bufferedWriter().use { writer ->
             writer.write(header)
             writer.newLine()
-            stored.forEach { writer.write(it); writer.newLine() }
+            segment.forEach { writer.write(it); writer.newLine() }
         }
         return out
     }

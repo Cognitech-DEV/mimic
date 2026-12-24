@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -88,33 +89,65 @@ private enum class Tab(val label: String) {
 }
 
 /**
- * One-tap debug log export: writes the single JSONL file and opens
- * the system share sheet. The log holds measurements/aggregates
- * only — no camera frames, audio, landmarks, or identity data.
+ * Debug-log collection gate (Kiji, 2026-12-24): nothing is recorded
+ * until Start collecting; operate freely across tabs (state is in
+ * DebugLog, both Settings and Benchmark show the same segment),
+ * then Stop & export downloads only this segment as one JSONL file.
  */
 @Composable
-private fun ExportDebugLogButton() {
+private fun CollectDebugLogButton() {
     val context = LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
+    var state by remember { mutableStateOf(DebugLog.collectionState()) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            state = DebugLog.collectionState()
+            nowMs = System.currentTimeMillis()
+            delay(500)
+        }
+    }
     Column {
-        Button(onClick = {
-            runCatching {
-                val file = DebugLog.exportFile(context)
-                val uri = FileProvider.getUriForFile(
-                    context, "${context.packageName}.fileprovider", file,
-                )
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, file.name)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Export debug log"))
-                status = "exported ${file.name} (${file.length()} bytes)"
-            }.onFailure { status = "export failed: ${it.message}" }
-        }) { Text("Export debug log") }
+        if (state.collecting) {
+            val elapsedSec = ((nowMs - (state.startedAtMs ?: nowMs)) / 1000)
+                .coerceAtLeast(0)
+            Text(
+                "● Collecting debug log — ${elapsedSec}s, " +
+                    "${state.eventCount} events",
+                color = Vermillion,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(onClick = {
+                runCatching {
+                    val file = DebugLog.stopCollectionAndExport(context)
+                        ?: error("not collecting")
+                    val uri = FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", file,
+                    )
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, file.name)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(intent, "Export debug log"),
+                    )
+                    status = "exported ${file.name} (${file.length()} bytes)"
+                }.onFailure { status = "export failed: ${it.message}" }
+                state = DebugLog.collectionState()
+            }) { Text("Stop & export debug log") }
+        } else {
+            Button(onClick = {
+                DebugLog.startCollection(context)
+                state = DebugLog.collectionState()
+                status = "collecting — operate, then Stop & export"
+            }) { Text("Start collecting debug log") }
+        }
         Text(
-            "Single JSONL file: benchmark sessions, Live summaries, " +
+            "Nothing is recorded until you start. Stop exports only " +
+                "this segment: benchmark/Live/calibration lifecycle, " +
                 "sync quality, device/app info. No images, no audio, " +
                 "no landmarks, no identity information.",
             style = MaterialTheme.typography.bodySmall,
@@ -839,7 +872,7 @@ private fun BenchmarkScreen() {
                 Text(if (running) "Stop session" else "Record session")
             }
             Spacer(Modifier.height(8.dp))
-            ExportDebugLogButton()
+            CollectDebugLogButton()
             Spacer(Modifier.height(10.dp))
             val snap = snapshot
             if (running && (snap == null || snap.frames == 0)) {
@@ -1234,15 +1267,15 @@ private fun SettingsScreen() {
                 "sessions (delegate, fps/latency/thermal series), Live " +
                 "session summaries, timestamp sync quality, device/app " +
                 "info — structured JSONL, exported as one file only " +
-                "when you tap Export. No images, no audio, no " +
+                "when you stop a collection. No images, no audio, no " +
                 "landmarks, no identity information.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
-        ExportDebugLogButton()
+        CollectDebugLogButton()
         Spacer(Modifier.height(8.dp))
         var cleared by remember { mutableStateOf(false) }
-        TextButton(onClick = { DebugLog.clear(); cleared = true }) {
+        TextButton(onClick = { cleared = DebugLog.clear() }) {
             Text(if (cleared) "Debug log cleared" else "Clear debug log", color = Vermillion)
         }
         Spacer(Modifier.height(16.dp))

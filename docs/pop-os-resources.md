@@ -233,3 +233,8 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   `~/mimic-build` tree; source tarball refreshed
   (`mimic-src.tgz`). No new directories/downloads/ports/services;
   restore unchanged.
+- 2026-12-24 20:25 JST: debug-log collection-gate build
+  (`build-collect-gate.log`, lint+test+assemble green; APK
+  154,892,784 B, sha256 bc9eb22e…0133) in existing
+  `~/mimic-build` tree. No new directories/downloads/ports/
+  services; restore unchanged.
