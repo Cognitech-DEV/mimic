@@ -4,8 +4,8 @@ What is actually built and running on a real phone (Galaxy Z Fold8),
 as opposed to what the research measured offline. Research results:
 [README.md](README.md). AI research: [docs/ai-research.md](docs/ai-research.md).
 
-Status: pre-alpha debug APK, built and verified on the project dev host
-(pop-os; GitHub Actions not used). No signed release yet.
+Status: debug APK, built and verified on the project dev host
+(pop-os; GitHub Actions not used).
 
 ## App: four screens
 
@@ -21,7 +21,7 @@ from Fold8 field reports.
 
 - **Live** — camera preview, overlay dropdown (6 modes), backend
   dropdown (MediaPipe / GNM GLR), 7-row emotion probability bars
-  (SURPRISE shows n/a: the shipped 6-class model has no such class),
+  (SURPRISE shows n/a: the 6-class model has no such class),
   valence/arousal/confidence readouts, modality + calibration-state
   labels, "probabilistic estimate, not a diagnosis" disclaimer.
 - **Benchmark** — backend + delegate selection, Record session,
@@ -31,7 +31,7 @@ from Fold8 field reports.
   indicators; baselines stored on-device only.
 - **Settings** — privacy statement, permissions, backend/delegate
   selectors, debug-log collection controls, version/build identity,
-  model attribution, license.
+  model attribution, build identity.
 
 ## Overlay: six switchable L2 visualizations
 
@@ -94,17 +94,17 @@ Design: [docs/engineering-design-l2-sync.md](docs/engineering-design-l2-sync.md)
 [docs/api-layers.md](docs/api-layers.md),
 [docs/architecture.md](docs/architecture.md).
 
-## Shipped classifier
+## In-app classifier
 
-Phase-2 configuration exported into the app: GNM HGB + blendshape HGB
+Phase-2 configuration exported into the app runtime: GNM HGB + blendshape HGB
 (150 iter × 6 classes each) + audio logreg + population neutral
 defaults in one 0.8 MB binary asset, pure-Kotlin tree traversal;
 export verified against sklearn (max probability difference 0.0 over
 902 validation clips, reproducing fused 76.1% / 74.3%). Dual
 enrolled/population models are selected by enrollment state after the
 live-bias fix (asset v2); audio model retrained on the exact app
-streaming estimator. Training data CREMA-D only — license-clean,
-ODbL attribution in NOTICE. Live on-device accuracy is unmeasured;
+streaming estimator. Training data: CREMA-D actors 1001–1080 only.
+Live on-device accuracy is unmeasured;
 the 76.1% figure is the offline frozen-validation number.
 
 ## Benchmark mode and delegate reality
@@ -209,5 +209,4 @@ logs were additional startup risks.
   dynamics blocks) is the next engineering pair.
 - Solver construction (Gram + Cholesky) is a one-time ~90M-op cost;
   backend switch may pause briefly.
-- No signed release, no store distribution; debug APK only.
-  Signing-key custody must be planned before the first release.
+- Debug builds only; no signed release build has been produced.
