@@ -61,7 +61,10 @@ record the device class with the number.
 
 - [ ] CPU-XNNPACK path, >=3 min, FINAL line captured
 - [ ] GPU path, >=3 min, FINAL line captured,
-      label confirms `glr-fp16-gpu` (not the unsupported fallback)
+      label confirms `glr-fp16-gpu` (not the init-failed fallback;
+      no CompatibilityList pre-check — the delegate is tried for
+      real and only an actual init exception falls back, recorded
+      verbatim in the debug log)
 - [ ] NNAPI path, >=3 min, FINAL line captured,
       label confirms `glr-fp16-nnapi` (not the init-failed fallback)
 - [ ] fp16 asset confirmed present (not fp32 fallback)

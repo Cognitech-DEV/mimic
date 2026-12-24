@@ -636,3 +636,15 @@ seq + session_id + build identity (git commit + build time baked in
 via BuildConfig; versionCode monotonic by default). Privacy contract
 unchanged: measurements/aggregates only, no frames/audio/landmarks/
 calibration values/identity. Schema: docs/debug-log.md.
+
+## 2026-12-24 — GLR GPU delegate: drop CompatibilityList pre-check
+
+Fold8 debug log: GLR GPU request fell back `gpu-unsupported`
+(8.5 fps CPU) without ever attempting the delegate —
+`CompatibilityList().isDelegateSupportedOnThisDevice` is a TFLite
+device allowlist that lags new hardware; absence does not mean the
+GPU cannot run it. Decision: skip the pre-check, create
+GpuDelegate + Interpreter directly, fall back to CPU-XNNPACK only
+on a real init exception, recording exception class + message in
+the delegate_fallback event. Whether Fold8 GPU actually runs GLR
+(and at what fps) is now answerable from the next benchmark log.

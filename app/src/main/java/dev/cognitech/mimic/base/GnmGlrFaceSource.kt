@@ -9,7 +9,6 @@ import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.solver.GlrExpressionSolver
 import dev.cognitech.mimic.tracking.FaceObservation
 import org.tensorflow.lite.Interpreter
-import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
 import org.tensorflow.lite.nnapi.NnApiDelegate
 import java.io.FileInputStream
@@ -113,20 +112,25 @@ class GnmGlrFaceSource(
             when (delegate) {
                 AccelerationDelegate.CPU_XNNPACK ->
                     interpreter = Interpreter(model, cpuOptions())
-                AccelerationDelegate.GPU ->
-                    if (!CompatibilityList().isDelegateSupportedOnThisDevice) {
-                        fallback("gpu-unsupported")
-                    } else try {
-                        gpuDelegate = GpuDelegate()
-                        interpreter = Interpreter(
-                            model, cpuOptions().addDelegate(gpuDelegate),
-                        )
-                        delegateLabel = "gpu"
-                    } catch (e: Exception) {
-                        runCatching { gpuDelegate?.close() }
-                        gpuDelegate = null
-                        fallback("gpu-init-failed: ${e.message}")
-                    }
+                AccelerationDelegate.GPU -> try {
+                    // No CompatibilityList pre-check: its allowlist
+                    // lags new devices (Fold8 judged gpu-unsupported
+                    // without ever trying), and absence from the list
+                    // does not mean the GPU cannot run the delegate.
+                    // Try for real; only an actual init failure falls
+                    // back, with the real exception recorded.
+                    gpuDelegate = GpuDelegate()
+                    interpreter = Interpreter(
+                        model, cpuOptions().addDelegate(gpuDelegate),
+                    )
+                    delegateLabel = "gpu"
+                } catch (e: Exception) {
+                    runCatching { gpuDelegate?.close() }
+                    gpuDelegate = null
+                    fallback(
+                        "gpu-init-failed: ${e.javaClass.simpleName}: ${e.message}",
+                    )
+                }
                 AccelerationDelegate.NNAPI -> try {
                     // NNAPI routes partitions to the vendor NPU/DSP
                     // driver when present; unsupported ops fall back
