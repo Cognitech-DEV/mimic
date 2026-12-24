@@ -89,11 +89,30 @@ never a rendered character.
 - Emotion output is always a probabilistic estimate with confidence,
   never ground truth about a person.
 
+## Development environment (Kiji, 2026-12-24)
+
+- pop-os is the development/build/harness host: Android builds
+  (Gradle/JDK/SDK under `~/mimic-build`) and the research harness
+  (`~/mimic-harness`, own `.venv`: mediapipe, scikit-learn, librosa,
+  ai-edge-litert, flatbuffers) both run there, forming one complete
+  dev system. GitHub Actions is not used (quota; Kiji 2026-12-23) —
+  build/test verification happens on pop-os.
+- pop-os is a GitHub CI runner first: check load and active runner
+  jobs before heavy work, defer builds/tests under CI load, never
+  modify the runners. Light work (sync, downloads) anytime.
+- Harness data (RAVDESS `data/`, CREMA-D `crema-d/`, derived
+  fixtures/sequences) lives only on the dev host, synced by rsync,
+  never committed (RAVDESS CC BY-NC-SA evaluation-only; CREMA-D raw
+  data not redistributed). Aggregate metrics go to `results/`.
+- Harness scripts use paths relative to the script location, so the
+  same tree runs on any host. MediaPipe python may need
+  `LD_LIBRARY_PATH=<harness>/egl-libs/usr/lib/x86_64-linux-gnu`.
+
 ## Engineering
 
-- Commits: DCO sign-off (`git commit -s`). CI must be green
-  (lint + unit tests + assembleDebug) before claiming done; verify
-  the run, do not assume.
+- Commits: DCO sign-off (`git commit -s`). Build must be green
+  (lint + unit tests + assembleDebug, on pop-os) before claiming
+  done; verify the run, do not assume.
 - Pure logic (features, fusion, buffers) stays Android-free and
   unit-tested. New base implementations validate the interface with
   a second real implementation before generalizing further.
