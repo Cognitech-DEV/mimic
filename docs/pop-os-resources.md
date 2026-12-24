@@ -238,3 +238,10 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   154,892,784 B, sha256 bc9eb22e…0133) in existing
   `~/mimic-build` tree. No new directories/downloads/ports/
   services; restore unchanged.
+- 2026-12-24 23:45 JST: crash-capture + startup-guard build
+  (`build-crash-guard.log`, lint+test+assemble green, 48 unit tests;
+  GIT_COMMIT=1b3a8552c6b1 baked into BuildConfig; APK 154,925,568 B,
+  sha256 f4309fae…62b0d8, fp16 GLR + solver assets regenerated with
+  harness venv python on PATH) in existing `~/mimic-build` tree;
+  source tarball refreshed (`mimic-src.tgz`). No new directories/
+  downloads/ports/services; restore unchanged.
