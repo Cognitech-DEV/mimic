@@ -7,6 +7,7 @@ import java.util.UUID
 import dev.cognitech.mimic.base.SignalTiming
 import dev.cognitech.mimic.base.syncHealth
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,6 +39,18 @@ import java.util.Locale
  * before it was not recorded. An unmatched collection_start found
  * at init (process killed mid-collection) resumes collecting.
  *
+ * Crash capture (Kiji, 2026-12-24): an UncaughtExceptionHandler
+ * persists a `crash` event (thread, exception, capped stack trace,
+ * build identity, last lifecycle events) to a dedicated crash file
+ * with fsync, bypassing the collection gate — a crash the user
+ * cannot explain must still leave a record. The next launch imports
+ * it into the log, and app_start / collection_start / export_header
+ * carry a previous_crash_* summary. Native crashes (SIGSEGV in a
+ * delegate/interpreter) cannot be caught by any Java handler; for
+ * those, `breadcrumb` events are flushed to disk (fsync) immediately
+ * before risky native operations, so the last breadcrumb in the
+ * exported log names the operation that died.
+ *
  * Privacy contract: events contain measurements and aggregates only
  * (fps/latency/thermal series, backend/delegate labels, emotion
  * probability aggregates, sync quality, device model). Camera frames,
@@ -51,7 +64,14 @@ import java.util.Locale
 object DebugLog {
     const val SCHEMA_VERSION = 2
     private const val FILE_NAME = "mimic-debug-log.jsonl"
+    private const val CRASH_FILE_NAME = "mimic-last-crash.jsonl"
     private const val MAX_BYTES = 2L * 1024 * 1024
+    private const val MAX_LOG_FILE_BYTES = 8L * 1024 * 1024
+    private const val MAX_RECENT_EVENTS = 24
+    private val BYPASS_GATE_TYPES = setOf(
+        "export_header", "log_cleared", "crash", "breadcrumb",
+        "startup_safe_mode", "state_quarantined",
+    )
     private const val MAX_MEMORY_LINES = 2000
     private val RESERVED_KEYS = setOf(
         "type", "seq", "session_id", "ts_ms", "iso", "schema_version",
@@ -69,6 +89,17 @@ object DebugLog {
     private var collectionId: String? = null
     private var collectionStartedAtMs: Long? = null
     private var collectionStartSeq: Long? = null
+    private var crashFile: File? = null
+    private var previousCrashLine: String? = null
+    private var crashHandlerInstalled = false
+    private var initialized = false
+
+    // Last lifecycle events (type + time + key labels), kept in
+    // memory even outside a collection segment so a crash record
+    // can name what the app was doing. Never persisted unless a
+    // crash happens.
+    private val recentLock = Any()
+    private val recentEvents = ArrayDeque<Map<String, Any?>>()
 
     /** Snapshot for the Start/Stop UI (both tabs poll this). */
     data class CollectionState(
@@ -104,7 +135,8 @@ object DebugLog {
         collectionStartSeq = nextSeq
         record(
             "collection_start",
-            deviceAndAppFields(context) + calibrationStatusFields(context) + mapOf(
+            deviceAndAppFields(context) + calibrationStatusFields(context) +
+                previousCrashFields() + mapOf(
                 "collection_id" to collectionId,
             ),
         )
@@ -130,9 +162,11 @@ object DebugLog {
             ),
         )
         collecting = false
-        val segment = storedLines().filter {
-            (parseJsonLongField(it, "seq") ?: 0L) >= startSeq
-        }
+        val stored = storedLines()
+        val segment = mergeCrashSafetyEvents(
+            stored.filter { (parseJsonLongField(it, "seq") ?: 0L) >= startSeq },
+            stored,
+        )
         collectionId = null
         collectionStartedAtMs = null
         collectionStartSeq = null
@@ -152,14 +186,34 @@ object DebugLog {
      */
     @Synchronized
     fun init(context: Context, restored: Boolean = false) {
-        if (logFile == null) {
+        if (!initialized) {
+            initialized = true
             logFile = File(context.filesDir, FILE_NAME)
+            crashFile = File(context.filesDir, CRASH_FILE_NAME)
+            installCrashHandler(context)
+            // An oversized log means corruption/external tampering
+            // (rotation caps at 2 MB): quarantine instead of reading
+            // it into memory at startup.
+            if ((logFile!!.length()) > MAX_LOG_FILE_BYTES) {
+                quarantineLogFile(context)
+            }
             // Reload stored lines so seq/coverage survive process
             // death; keep any pre-init in-memory lines not on disk.
-            val stored = runCatching {
+            // Half-written/corrupt lines (crash mid-append) are
+            // dropped and the file rewritten clean, so damaged state
+            // can never break startup.
+            val rawStored = runCatching {
                 logFile!!.takeIf { it.exists() }?.readLines()
                     ?.filter { it.isNotBlank() } ?: emptyList()
             }.getOrDefault(emptyList())
+            val stored = rawStored.filter { isValidLogLine(it) }
+            if (stored.size != rawStored.size) {
+                runCatching {
+                    logFile!!.writeText(
+                        stored.joinToString("\n", postfix = if (stored.isEmpty()) "" else "\n"),
+                    )
+                }
+            }
             val storedSeqs = stored.mapNotNull { parseJsonLongField(it, "seq") }.toSet()
             val preInit = memoryLines.filter {
                 parseJsonLongField(it, "seq") !in storedSeqs
@@ -186,6 +240,7 @@ object DebugLog {
                 collectionStartedAtMs = parseJsonLongField(line, "ts_ms")
                 collectionStartSeq = parseJsonLongField(line, "seq")
             }
+            importPreviousCrash()
         }
         if (appStartedAtMs != null && !appEnded) return
         if (appEnded && appStartedAtMs != null) {
@@ -198,7 +253,8 @@ object DebugLog {
         appEnded = false
         record(
             "app_start",
-            deviceAndAppFields(context) + calibrationStatusFields(context) + mapOf(
+            deviceAndAppFields(context) + calibrationStatusFields(context) +
+                previousCrashFields() + mapOf(
                 "restored" to restored,
                 "previous_session_id" to previous.first,
                 "previous_session_closed" to previous.second,
@@ -230,10 +286,12 @@ object DebugLog {
      */
     @Synchronized
     fun record(type: String, fields: Map<String, Any?> = emptyMap()): String {
-        // Collection gate: outside a segment nothing is recorded
-        // (export_header/log_cleared are written by export/clear
-        // paths themselves and always land).
-        if (!collecting && type != "export_header" && type != "log_cleared") {
+        rememberRecent(type, fields)
+        // Collection gate: outside a segment nothing is recorded,
+        // except export/clear bookkeeping and crash-safety events
+        // (crash/breadcrumb/startup_safe_mode/state_quarantined),
+        // which must land even when the user was not collecting.
+        if (!collecting && type !in BYPASS_GATE_TYPES) {
             return ""
         }
         val safe = fields.filterKeys { it !in RESERVED_KEYS }
@@ -254,12 +312,169 @@ object DebugLog {
                     // lines (seq/session stamps ride along).
                     val keep = memoryLines.drop(memoryLines.size / 2)
                     file.writeText(keep.joinToString("\n", postfix = "\n"))
+                } else if (type == "breadcrumb" || type == "crash") {
+                    // Fsync: a native crash in the operation this
+                    // breadcrumb precedes must not lose it.
+                    FileOutputStream(file, true).use { out ->
+                        out.write((line + "\n").toByteArray())
+                        out.fd.sync()
+                    }
                 } else {
                     file.appendText(line + "\n")
                 }
             }
         }
         return line
+    }
+
+    /** Record bypassing the collection gate (crash-safety events). */
+    fun recordBypassGate(type: String, fields: Map<String, Any?> = emptyMap()): String =
+        record(type, fields)
+
+    /**
+     * Flush a breadcrumb to disk immediately before a risky native
+     * operation (delegate/interpreter creation or close, model
+     * load). Native crashes cannot be caught; the last breadcrumb
+     * in the log then names the operation that died.
+     */
+    fun breadcrumb(operation: String, fields: Map<String, Any?> = emptyMap()): String =
+        record("breadcrumb", mapOf("operation" to operation) + fields)
+
+    private fun rememberRecent(type: String, fields: Map<String, Any?>) {
+        val summary = linkedMapOf<String, Any?>(
+            "type" to type,
+            "ts_ms" to System.currentTimeMillis(),
+        )
+        for (key in listOf(
+            "operation", "backend", "screen", "requested_delegate",
+            "actual_delegate", "from_backend", "to_backend",
+            "from_delegate", "to_delegate", "overlay_mode", "reason",
+        )) {
+            fields[key]?.let { summary[key] = it }
+        }
+        synchronized(recentLock) {
+            recentEvents.addLast(summary)
+            while (recentEvents.size > MAX_RECENT_EVENTS) recentEvents.removeFirst()
+        }
+    }
+
+    private fun recentEventSnapshot(): List<Map<String, Any?>> =
+        synchronized(recentLock) { recentEvents.toList() }
+
+    /**
+     * Install the uncaught-exception handler once. It writes the
+     * crash record to a dedicated file with fsync and no DebugLog
+     * lock (the crashing thread may hold it), then delegates to the
+     * previous handler so the process still dies normally. The next
+     * launch imports the record into the log (see importPreviousCrash).
+     */
+    @Synchronized
+    fun installCrashHandler(context: Context) {
+        if (crashFile == null) crashFile = File(context.filesDir, CRASH_FILE_NAME)
+        if (logFile == null) logFile = File(context.filesDir, FILE_NAME)
+        previousCrashLine = runCatching {
+            crashFile!!.takeIf { it.exists() }?.readLines()
+                ?.lastOrNull { it.isNotBlank() && isValidLogLine(it) }
+        }.getOrNull()
+        if (crashHandlerInstalled) return
+        crashHandlerInstalled = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching { persistCrash(thread, throwable) }
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable)
+            } else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        }
+    }
+
+    private fun persistCrash(thread: Thread, throwable: Throwable) {
+        val file = crashFile ?: return
+        val line = encodeJsonLine(
+            type = "crash",
+            tsMs = System.currentTimeMillis(),
+            fields = crashEventFields(
+                threadName = thread.name,
+                threadId = thread.id,
+                throwable = throwable,
+                recentEvents = recentEventSnapshot(),
+                collecting = collecting,
+                collectionId = collectionId,
+            ),
+            seq = 0L,
+            sessionId = sessionId,
+        )
+        FileOutputStream(file).use { out ->
+            out.write((line + "\n").toByteArray())
+            out.fd.sync()
+        }
+    }
+
+    /**
+     * Import the persisted crash record into the log with a real
+     * seq (deduped by crash_id), so exports contain it even when
+     * the crash happened outside a collection segment.
+     */
+    @Synchronized
+    private fun importPreviousCrash() {
+        val crashLine = previousCrashLine ?: return
+        val crashId = parseJsonStringField(crashLine, "crash_id") ?: return
+        if (memoryLines.any { parseJsonStringField(it, "crash_id") == crashId }) return
+        val imported = crashLine.replaceFirst(
+            Regex("\"seq\":0"), "\"seq\":${nextSeq++}",
+        )
+        memoryLines.addLast(imported)
+        while (memoryLines.size > MAX_MEMORY_LINES) memoryLines.removeFirst()
+        runCatching {
+            logFile?.let { file ->
+                FileOutputStream(file, true).use { out ->
+                    out.write((imported + "\n").toByteArray())
+                    out.fd.sync()
+                }
+            }
+        }
+    }
+
+    /** Flat previous_crash_* summary for app_start/collection/export. */
+    @Synchronized
+    fun previousCrashFields(): Map<String, Any?> {
+        val line = previousCrashLine ?: return mapOf("previous_crash_present" to false)
+        return linkedMapOf(
+            "previous_crash_present" to true,
+            "previous_crash_id" to parseJsonStringField(line, "crash_id"),
+            "previous_crash_ts_ms" to parseJsonLongField(line, "ts_ms"),
+            "previous_crash_thread" to parseJsonStringField(line, "thread_name"),
+            "previous_crash_exception" to parseJsonStringField(line, "exception_class"),
+            "previous_crash_message" to parseJsonStringField(line, "exception_message"),
+            "previous_crash_build_id" to parseJsonStringField(line, "build_id"),
+        )
+    }
+
+    /**
+     * Quarantine the log file by rename (never delete) and start
+     * fresh. Used by StartupGuard escalation and oversize detection.
+     * Returns the quarantine file name, or null when nothing acted.
+     */
+    @Synchronized
+    fun quarantineLogFile(context: Context): String? {
+        val file = logFile ?: File(context.filesDir, FILE_NAME).also { logFile = it }
+        if (!file.exists() || file.length() == 0L) return null
+        val target = File(
+            file.parentFile,
+            "$FILE_NAME.quarantine-${System.currentTimeMillis()}",
+        )
+        if (!runCatching { file.renameTo(target) }.getOrDefault(false)) return null
+        memoryLines.clear()
+        recordBypassGate(
+            "state_quarantined",
+            mapOf(
+                "file" to FILE_NAME,
+                "quarantined_as" to target.name,
+                "reason" to "startup_escalation_or_oversize",
+            ),
+        )
+        return target.name
     }
 
     @Synchronized
@@ -272,6 +487,8 @@ object DebugLog {
         val coverage = logCoverage(memoryLines.toList())
         memoryLines.clear()
         runCatching { logFile?.delete() }
+        runCatching { crashFile?.delete() }
+        previousCrashLine = null
         record(
             "log_cleared",
             mapOf(
@@ -302,7 +519,7 @@ object DebugLog {
         val segment = if (lastStartSeq != null) {
             stored.filter { (parseJsonLongField(it, "seq") ?: 0L) >= lastStartSeq }
         } else stored
-        return writeExport(context, segment, lastStartSeq)
+        return writeExport(context, mergeCrashSafetyEvents(segment, stored), lastStartSeq)
     }
 
     private fun writeExport(
@@ -317,7 +534,7 @@ object DebugLog {
         val header = record(
             "export_header",
             deviceAndAppFields(context) + calibrationStatusFields(context) +
-                coverage + mapOf(
+                previousCrashFields() + coverage + mapOf(
                     "export_file_name" to out.name,
                     "segment_start_seq" to segmentStartSeq,
                     "event_count_including_export" to segment.size + 1,
@@ -679,4 +896,78 @@ class LiveSessionCollector(private val startedAtMs: Long) {
             },
         )
     }
+}
+
+/** A stored line is usable only if it is a complete stamped event. Pure. */
+fun isValidLogLine(line: String): Boolean =
+    line.startsWith("{") && line.endsWith("}") &&
+        parseJsonStringField(line, "type") != null &&
+        parseJsonLongField(line, "seq") != null
+
+/**
+ * Merge crash-safety events (crash/breadcrumb/startup_safe_mode/
+ * state_quarantined) from the full stored log into an export
+ * segment, deduped by seq and ordered by seq, so a crash outside
+ * the collection segment still reaches the exported file. Pure.
+ */
+fun mergeCrashSafetyEvents(
+    segment: List<String>,
+    stored: List<String>,
+): List<String> {
+    val safetyTypes = setOf(
+        "crash", "breadcrumb", "startup_safe_mode", "state_quarantined",
+    )
+    val bySeq = linkedMapOf<Long, String>()
+    for (line in segment) parseJsonLongField(line, "seq")?.let { bySeq[it] = line }
+    for (line in stored) {
+        if (parseJsonStringField(line, "type") in safetyTypes) {
+            parseJsonLongField(line, "seq")?.let { bySeq.putIfAbsent(it, line) }
+        }
+    }
+    return bySeq.entries.sortedBy { it.key }.map { it.value }
+}
+
+/**
+ * Fields for a `crash` event: thread, exception class/message,
+ * capped stack trace with cause chain, collection state, and the
+ * last lifecycle events before the crash. Pure.
+ */
+fun crashEventFields(
+    threadName: String,
+    threadId: Long,
+    throwable: Throwable,
+    recentEvents: List<Map<String, Any?>>,
+    collecting: Boolean,
+    collectionId: String?,
+    crashId: String = UUID.randomUUID().toString(),
+): Map<String, Any?> {
+    val trace = buildString {
+        var current: Throwable? = throwable
+        var depth = 0
+        while (current != null && depth < 5) {
+            if (depth > 0) append("Caused by: ")
+            append(current.javaClass.name)
+            current.message?.let { append(": ").append(it) }
+            append('\n')
+            for (frame in current.stackTrace.take(40)) {
+                append("  at ").append(frame.toString()).append('\n')
+            }
+            current = current.cause
+            depth++
+        }
+    }.take(12_000)
+    return linkedMapOf(
+        "crash_id" to crashId,
+        "thread_name" to threadName,
+        "thread_id" to threadId,
+        "exception_class" to throwable.javaClass.name,
+        "exception_message" to throwable.message,
+        "stack_trace" to trace,
+        "collecting" to collecting,
+        "collection_id" to collectionId,
+        "recent_events" to recentEvents,
+        "native_crash_note" to "Java/Kotlin uncaught exception; native " +
+            "crashes (SIGSEGV) cannot be caught and are narrowed by " +
+            "the last breadcrumb event instead",
+    )
 }

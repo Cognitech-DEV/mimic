@@ -31,13 +31,18 @@ enum class FaceBackend(val label: String, val landmarkCount: Int) {
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("mimic", Context.MODE_PRIVATE)
 
+    // All getters are corruption-safe: a type-mismatched or damaged
+    // preference falls back to the default instead of crashing
+    // startup (ClassCastException from getInt/getBoolean).
     var gpuAcceleration: Boolean
-        get() = prefs.getBoolean("gpu_acceleration", false)
+        get() = runCatching { prefs.getBoolean("gpu_acceleration", false) }
+            .getOrDefault(false)
         set(value) = prefs.edit().putBoolean("gpu_acceleration", value).apply()
 
     var accelerationDelegate: AccelerationDelegate
         get() {
-            val stored = prefs.getInt("acceleration_delegate", -1)
+            val stored = runCatching { prefs.getInt("acceleration_delegate", -1) }
+                .getOrDefault(-1)
             if (stored >= 0) {
                 return AccelerationDelegate.entries.getOrElse(stored) {
                     AccelerationDelegate.CPU_XNNPACK
@@ -53,10 +58,14 @@ class Settings(context: Context) {
             .apply()
 
     var faceBackend: FaceBackend
-        get() = FaceBackend.entries.getOrElse(prefs.getInt("face_backend", 0)) { FaceBackend.MEDIAPIPE }
+        get() = FaceBackend.entries.getOrElse(
+            runCatching { prefs.getInt("face_backend", 0) }.getOrDefault(0),
+        ) { FaceBackend.MEDIAPIPE }
         set(value) = prefs.edit().putInt("face_backend", value.ordinal).apply()
 
     var glrPrecision: GlrPrecision
-        get() = GlrPrecision.entries.getOrElse(prefs.getInt("glr_precision", 1)) { GlrPrecision.FP16 }
+        get() = GlrPrecision.entries.getOrElse(
+            runCatching { prefs.getInt("glr_precision", 1) }.getOrDefault(1),
+        ) { GlrPrecision.FP16 }
         set(value) = prefs.edit().putInt("glr_precision", value.ordinal).apply()
 }

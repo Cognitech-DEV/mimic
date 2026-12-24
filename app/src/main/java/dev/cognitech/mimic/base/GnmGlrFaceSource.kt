@@ -109,6 +109,18 @@ class GnmGlrFaceSource(
                     ),
                 )
             }
+            // Breadcrumb flushed before native delegate/interpreter
+            // creation: a native crash here leaves this as the last
+            // log line, naming backend+delegate+precision.
+            DebugLog.breadcrumb(
+                "glr_interpreter_create",
+                mapOf(
+                    "backend" to "GNM_GLR",
+                    "requested_delegate" to delegate.name,
+                    "precision" to precision.name,
+                    "model_asset" to loadedAsset,
+                ),
+            )
             when (delegate) {
                 AccelerationDelegate.CPU_XNNPACK ->
                     interpreter = Interpreter(model, cpuOptions())
@@ -299,6 +311,10 @@ class GnmGlrFaceSource(
     }
 
     override fun close() {
+        DebugLog.breadcrumb(
+            "glr_close",
+            mapOf("backend" to "GNM_GLR", "actual_delegate" to delegateLabel),
+        )
         // Waits for any in-flight inference to finish; frames that
         // arrive afterwards see `closed` and are dropped. Idempotent.
         synchronized(inferenceLock) {

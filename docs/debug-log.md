@@ -30,6 +30,10 @@ and could not.
 | `delegate_fallback` | requested delegate unavailable | backend, requested/actual, reason |
 | `model_load` | face/emotion model init | backend, model asset, precision fallback, solver loaded, success, duration_ms |
 | `log_cleared` | Settings clear | cleared count + time range (seq keeps rising) |
+| `crash` | uncaught Java/Kotlin exception (handler, fsync, bypasses collection gate; imported next launch) | crash_id, thread_name/id, exception_class/message, capped stack_trace with causes, collecting, recent_events (last lifecycle events), build stamps |
+| `breadcrumb` | immediately before risky native ops (GLR/MediaPipe delegate+interpreter create/close, calibration save), fsynced, bypasses gate | operation, backend, requested_delegate, precision |
+| `startup_safe_mode` | previous launch died before the stable mark | decision, unstable_count, from/to backend+delegate, quarantined_files |
+| `state_quarantined` | corrupt/oversized state file renamed aside at startup | file, quarantined_as, reason |
 | `export_header` | export; first line of the file, also appended to the stored log | device/build/calibration status, coverage: event_count, first/last seq + timestamps, session_ids, type_counts, event_count_including_export |
 
 ## Privacy
@@ -53,3 +57,36 @@ export/clear paths themselves. Clear is refused while collecting.
 An unmatched `collection_start` at init (process killed
 mid-collection) resumes the segment. `export_header` carries
 `segment_start_seq` plus coverage of the segment only.
+
+## Crash capture + startup guard (2026-12-24)
+
+Kiji: the app crashed and then would not open. Two mechanisms:
+
+- **Crash record.** An `UncaughtExceptionHandler` (installed before
+  any risky init) persists a `crash` event — thread, exception,
+  capped stack trace, build identity, last lifecycle events — to
+  `mimic-last-crash.jsonl` with fsync, bypassing the collection
+  gate, then delegates to the previous handler. The next launch
+  imports it into the log (deduped by `crash_id`); `app_start`,
+  `collection_start` and `export_header` carry a flat
+  `previous_crash_*` summary, and exports always merge
+  crash/breadcrumb/startup events even outside the collection
+  segment. Recovery flow: reopen the app, export the log, send it.
+- **Native crashes** (SIGSEGV inside a GPU/NNAPI delegate or
+  interpreter) cannot be caught by any Java handler. `breadcrumb`
+  events are therefore flushed to disk (fsync) immediately before
+  delegate/interpreter creation and close, so the last breadcrumb
+  names the operation that died.
+- **Startup guard** (`StartupGuard.kt`): a startup-in-progress
+  marker is committed before UI composition (Live immediately
+  restarts the persisted backend+delegate) and cleared after 10 s
+  stable. If it is still set at the next launch, the previous
+  launch died early: persisted backend/delegate reset to
+  MediaPipe + CPU-XNNPACK; a second consecutive unstable launch
+  also quarantines `calibration.bin` and the debug log (renamed
+  aside, never deleted). Every launch validates `calibration.bin`
+  (size bounds + decode + finite values) and the debug log
+  (half-written lines dropped, oversized file quarantined);
+  Settings getters are type-corruption-safe; calibration save is
+  atomic (tmp + rename). State files must never make the app
+  unopenable. Safe-mode actions show a notice in Settings.

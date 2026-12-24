@@ -10,7 +10,11 @@ import dev.cognitech.mimic.core.encodeJsonValue
 import dev.cognitech.mimic.core.logCoverage
 import dev.cognitech.mimic.core.parseJsonLongField
 import dev.cognitech.mimic.core.parseJsonStringField
+import dev.cognitech.mimic.core.crashEventFields
+import dev.cognitech.mimic.core.isValidLogLine
+import dev.cognitech.mimic.core.mergeCrashSafetyEvents
 import dev.cognitech.mimic.core.previousSessionState
+import dev.cognitech.mimic.emotion.CalibrationProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -144,5 +148,71 @@ class DebugLogTest {
             previousSessionState(lines.dropLast(1)),
         )
         assertEquals(null to null, previousSessionState(emptyList()))
+    }
+
+    @Test
+    fun crashFieldsAndExportMerge() {
+        val fields = crashEventFields(
+            threadName = "main",
+            threadId = 2L,
+            throwable = IllegalStateException(
+                "boom", RuntimeException("cause"),
+            ),
+            recentEvents = listOf(
+                mapOf("type" to "breadcrumb", "operation" to "glr_interpreter_create"),
+            ),
+            collecting = false,
+            collectionId = null,
+            crashId = "crash-1",
+        )
+        assertEquals("crash-1", fields["crash_id"])
+        assertEquals("main", fields["thread_name"])
+        assertTrue((fields["stack_trace"] as String).contains("Caused by"))
+        assertTrue((fields["stack_trace"] as String).length <= 12_000)
+        // Crash outside the segment still merges into the export.
+        val segment = listOf(
+            encodeJsonLine("collection_start", 1_000L, emptyMap(), seq = 5L, sessionId = "s"),
+            encodeJsonLine("collection_end", 2_000L, emptyMap(), seq = 6L, sessionId = "s"),
+        )
+        val stored = listOf(
+            encodeJsonLine("breadcrumb", 500L, emptyMap(), seq = 3L, sessionId = "s"),
+            encodeJsonLine("crash", 600L, fields, seq = 4L, sessionId = "s"),
+        ) + segment
+        val merged = mergeCrashSafetyEvents(segment, stored)
+        assertEquals(
+            listOf(3L, 4L, 5L, 6L),
+            merged.map { parseJsonLongField(it, "seq") },
+        )
+        // Half-written lines are invalid and dropped at startup.
+        assertTrue(isValidLogLine(segment.first()))
+        assertTrue(!isValidLogLine("{\"type\":\"crash\",\"seq\":9"))
+        assertTrue(!isValidLogLine("not json"))
+    }
+
+    @Test
+    fun startupDecisionEscalatesAndCalibrationDecodeIsBounded() {
+        assertEquals(StartupDecision.NORMAL, startupDecision(false, 0))
+        assertEquals(StartupDecision.NORMAL, startupDecision(false, 3))
+        assertEquals(
+            StartupDecision.SAFE_RESET_CONFIG, startupDecision(true, 0),
+        )
+        assertEquals(
+            StartupDecision.SAFE_QUARANTINE_STATE, startupDecision(true, 1),
+        )
+        // Corrupt calibration lengths / values never decode.
+        assertNull(CalibrationProfile.decode(ByteArray(0)))
+        assertNull(CalibrationProfile.decode("MIMD".toByteArray()))
+        val huge = java.nio.ByteBuffer.allocate(9)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put("MIMD".toByteArray()).put(1).putInt(Int.MAX_VALUE).array()
+        assertNull(CalibrationProfile.decode(huge))
+        val nan = CalibrationProfile(
+            blendshapeNeutralMean = floatArrayOf(Float.NaN), enrolled = true,
+        ).encode()
+        assertNull(CalibrationProfile.decode(nan))
+        val good = CalibrationProfile(
+            blendshapeNeutralMean = floatArrayOf(0.1f), enrolled = true,
+        ).encode()
+        assertTrue(CalibrationProfile.decode(good)!!.enrolled)
     }
 }

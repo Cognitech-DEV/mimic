@@ -64,6 +64,7 @@ import dev.cognitech.mimic.core.BenchmarkGate
 import dev.cognitech.mimic.core.BenchmarkSession
 import dev.cognitech.mimic.core.BenchmarkSnapshot
 import dev.cognitech.mimic.core.BenchmarkVerdict
+import dev.cognitech.mimic.StartupGuard
 import dev.cognitech.mimic.core.DebugLog
 import dev.cognitech.mimic.core.FaceBackend
 import dev.cognitech.mimic.core.LiveSessionCollector
@@ -170,6 +171,10 @@ private fun loadCalibrationProfile(context: Context, source: String): Calibratio
     val bytes = runCatching { file.readBytes() }.getOrNull()
     val profile = bytes?.let { CalibrationProfile.decode(it) }
     if (profile != null) return profile
+    // Quarantine corrupt/half-written enrollment by rename so it
+    // can never break startup or be re-read every launch; the
+    // population baseline is used until re-enrollment.
+    val quarantined = StartupGuard.quarantineFile(file)
     val key = "${file.length()}-${file.lastModified()}"
     if (key != lastRejectedCalibrationKey) {
         lastRejectedCalibrationKey = key
@@ -184,6 +189,7 @@ private fun loadCalibrationProfile(context: Context, source: String): Calibratio
                 "file_bytes" to file.length(),
                 "file_modified_ms" to file.lastModified(),
                 "reason" to "unsupported_format_or_corrupt",
+                "quarantined_as" to quarantined,
             ),
         )
     }
@@ -1110,9 +1116,20 @@ private fun CalibrateScreen() {
                 audioNeutralStd = stdOf(audioRows, 33),
             )
         }
+        DebugLog.breadcrumb(
+            "calibration_save",
+            mapOf("backend" to backend.name),
+        )
         val saveResult = runCatching {
-            java.io.File(context.filesDir, "calibration.bin")
-                .writeBytes(profile.encode())
+            // Atomic save: tmp file + rename, so a crash mid-write
+            // can never leave a half-written calibration.bin.
+            val tmp = java.io.File(context.filesDir, "calibration.bin.tmp")
+            tmp.writeBytes(profile.encode())
+            val target = java.io.File(context.filesDir, "calibration.bin")
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(profile.encode())
+                tmp.delete()
+            }
             status = "Saved neutral calibration " +
                 "(${faceRows.size} face subwindows + ${audioRows.size} " +
                 "audio segments, ${backend.label})." +
@@ -1234,6 +1251,10 @@ private fun SettingsScreen() {
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, color = Indigo)
+        StartupGuard.safeModeNotice?.let { notice ->
+            Text(notice, color = Vermillion, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Face backend", Modifier.weight(1f))
             BackendSelector(backend) { b ->

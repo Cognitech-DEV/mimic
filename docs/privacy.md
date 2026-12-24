@@ -31,3 +31,9 @@ information, and it leaves the device only when the user taps
 **Export debug log** (Benchmark or Settings tab) and picks a
 destination in the share sheet. The log is size-capped, stored in
 app-private storage, and clearable in Settings.
+
+Crash records stay on-device under the same contract: stack traces,
+thread/exception labels, and lifecycle event names only — no frames,
+audio, landmarks, or identity — exported only by the user's share
+action. Breadcrumb/startup-safety events bypass the collection gate
+so a crash outside a collection segment still leaves a record.

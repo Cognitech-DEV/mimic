@@ -47,6 +47,13 @@ class MediaPipeFaceTracker(
         private set
 
     init {
+        DebugLog.breadcrumb(
+            "mediapipe_landmarker_create",
+            mapOf(
+                "backend" to "MEDIAPIPE",
+                "requested_delegate" to if (useGpu) "GPU" else "CPU",
+            ),
+        )
         val loadStartMs = SystemClock.elapsedRealtime()
         landmarker = if (useGpu) {
             createLandmarker(context, Delegate.GPU)?.also { delegateLabel = "gpu" }
@@ -173,6 +180,7 @@ class MediaPipeFaceTracker(
     }
 
     fun close() {
+        DebugLog.breadcrumb("mediapipe_close", mapOf("backend" to "MEDIAPIPE"))
         landmarker?.close()
         landmarker = null
     }

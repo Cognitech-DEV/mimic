@@ -657,3 +657,25 @@ indicator, segment-only export by seq range, nothing recorded
 outside a segment (collection_start carries device/build/calibration
 snapshot), unmatched segment resumes after process death, clear
 refused while collecting.
+
+## 2026-12-24 — Crash capture + startup guard (app would not open)
+
+Kiji: crash, then the app would not open, cause unknown. Likely loop:
+persisted GNM GLR + GPU delegate restarts immediately in Live
+composition, so a native delegate crash repeats every launch; state
+files (calibration.bin non-atomic write, debug log half-append,
+type-corrupt prefs) were additional startup risks. Decision:
+UncaughtExceptionHandler persists a crash event (thread/exception/
+capped stack/build/last lifecycle events, fsync, gate-bypassing) to a
+dedicated file, imported next launch with previous_crash_* summary in
+app_start/collection_start/export_header and always merged into
+exports; native crashes are uncatchable, so fsynced breadcrumbs precede
+delegate/interpreter create/close. StartupGuard: in-progress marker
+committed before composition, cleared after 10 s stable; unstable
+launch resets backend/delegate to MediaPipe+CPU, second consecutive
+quarantines calibration/debug-log by rename; calibration validated
+every launch, log lines sanitized, Settings getters corruption-safe,
+calibration save atomic. Recovery: reopen app (safe mode if needed),
+export log, send. Temporary manual recovery if still unopenable:
+clear app data (loses calibration + settings + log) or uninstall/
+reinstall (same loss).

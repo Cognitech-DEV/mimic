@@ -300,7 +300,12 @@ data class CalibrationProfile(
             val enrolled = buf.get().toInt() != 0
             fun field(): FloatArray? {
                 val n = buf.int
-                return if (n < 0) null else FloatArray(n) { buf.float }
+                if (n < 0) return null
+                // Bound before allocating: a corrupt length must not
+                // OOM startup, and non-finite baselines are rejected.
+                require(n <= 4096 && buf.remaining() >= n * 4)
+                return FloatArray(n) { buf.float }
+                    .also { arr -> require(arr.all { it.isFinite() }) }
             }
             CalibrationProfile(field(), field(), field(), field(), field(), enrolled)
         }.getOrNull()
