@@ -1,10 +1,10 @@
-# Self-improving research plan
+# AI research plan
 
 ## Rule (Kiji, 2026-12-23)
 
 When a planned experiment group finishes and the target is still
 not met, do not stop and do not repeat the same method harder.
-Enter the self-improvement loop:
+Enter the AI research loop:
 
 1. **Diagnose**: per-class errors, confusion pairs, which dimension
    (accuracy/speed/cost) blocks. Write the failure mode in
@@ -56,7 +56,7 @@ single-number claims without dimensions, deleting failed cells.
     validates that lip reading reuses (lip strain, phase, sync).
 
 ## Alternating academic / engineering loops (Kiji, 2026-12-23)
-Self-evolution alternates: one academic group (representation,
+The AI research alternates: one academic group (representation,
 temporal, fusion, calibration theory) then one engineering group
 (preprocessing, solver, inference, pipeline), repeat. Final goal
 is high speed AND high accuracy jointly — Pareto frontier, not

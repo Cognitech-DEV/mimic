@@ -123,7 +123,7 @@ never a rendered character.
   `docs/architecture.md`, `docs/engineering-plan.md`, `ROADMAP.md`,
   `README.md`, `results/DECISIONS.md`.
 
-## Self-improving research rule (Kiji, 2026-12-23)
+## AI research rule (Kiji, 2026-12-23)
 - Experiment group ends below target -> enter the loop in
   docs/research-plan.md: diagnose, >=3 hypotheses from different
   families, matrix cells, cheapest first, Pareto gate, archive
@@ -142,7 +142,7 @@ never a rendered character.
   CREMA-D held-out (results/cross-corpus/). Every adopted
   configuration gets a cross-corpus number before it is claimed.
   Cross-corpus gap is reported alongside LOAO, never hidden.
-- Self-evolution alternates academic and engineering groups;
+- The AI research alternates academic and engineering groups;
   final goal high speed + high accuracy on Pareto frontier.
 - Decide adoption/direction only after an academic+engineering
   pair both complete; never after one side alone (2026-12-23).

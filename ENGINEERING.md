@@ -2,7 +2,7 @@
 
 What is actually built and running on a real phone (Galaxy Z Fold8),
 as opposed to what the research measured offline. Research results:
-[README.md](README.md). Process: [docs/self-improvement.md](docs/self-improvement.md).
+[README.md](README.md). AI research: [docs/ai-research.md](docs/ai-research.md).
 
 Status: pre-alpha debug APK, built and verified on the project dev host
 (pop-os; GitHub Actions not used). No signed release yet.

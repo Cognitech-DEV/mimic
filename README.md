@@ -12,9 +12,9 @@ product.
 
 - **Engineering results** (app, UI, benchmark, debug log, crash guard):
   [ENGINEERING.md](ENGINEERING.md)
-- **How the research improves itself** (alternating academic/engineering
+- **AI research process** (alternating academic/engineering
   pairs, dual-number target, experiment matrix):
-  [docs/self-improvement.md](docs/self-improvement.md)
+  [docs/ai-research.md](docs/ai-research.md)
 - **Raw evidence**: [`results/`](results/) — every experiment group with
   plot, data, and verdict; process reasoning in
   [`results/DECISIONS.md`](results/DECISIONS.md).
@@ -48,8 +48,8 @@ relative baselines, not real-world accuracy. Details:
 The project ran as alternating academic/engineering experiment pairs
 (2026-12-22 → ), each group reporting face-only / audio-only / fused
 accuracy plus speed, cost, and robustness, adopted only after both
-sides of a pair completed. The full loop is documented in
-[docs/self-improvement.md](docs/self-improvement.md); the short version:
+sides of a pair completed. The full AI research process is documented in
+[docs/ai-research.md](docs/ai-research.md); the short version:
 
 ### 1. Perception base first, apps on top
 
@@ -234,7 +234,7 @@ Contributions welcome under the Developer Certificate of Origin (DCO);
 see [CONTRIBUTING.md](CONTRIBUTING.md). Research discipline (experiment
 matrix, dual numbers, fusion three-numbers, pair-completion decisions)
 is in [AGENTS.md](AGENTS.md) and
-[docs/self-improvement.md](docs/self-improvement.md).
+[docs/ai-research.md](docs/ai-research.md).
 
 ## License
 

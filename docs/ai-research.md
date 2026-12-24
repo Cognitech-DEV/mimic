@@ -1,17 +1,17 @@
-# How Mimic improves itself
+# AI research: how Mimic improves
 
-The self-improving research process behind the numbers in
+The AI research process behind the numbers in
 [README.md](../README.md). Rules are codified in
 [AGENTS.md](../AGENTS.md) and [research-plan.md](research-plan.md);
 every iteration's evidence is in [`results/`](../results/) and its
 reasoning in [`results/DECISIONS.md`](../results/DECISIONS.md).
 
-![Self-improvement loop](../results/experiment-matrix/self_improve_loop.png)
+![AI research loop](../results/experiment-matrix/self_improve_loop.png)
 
-## The loop
+## The AI research loop
 
 When an experiment group ends below target, it does not repeat with
-tweaked knobs. It enters the loop:
+tweaked knobs. It enters the AI research loop:
 
 1. **Diagnose** — stratify the failure (per-class, per-actor,
    per-modality prediction collapse) before proposing anything.
@@ -40,7 +40,7 @@ around them cannot silently lie.
 
 ## Alternating pairs, decisions only after both sides
 
-Self-evolution alternates **academic** groups (accuracy: data,
+The AI research alternates **academic** groups (accuracy: data,
 features, models) and **engineering** groups (speed/cost: quantization,
 delegates, scheduling, live parity), final goal high speed **and**
 high accuracy on the Pareto frontier.
@@ -106,7 +106,7 @@ silently into the repo.
 
 ![Cumulative evolution](../results/experiment-matrix/experiment_evolution.png)
 
-## What the loop produced besides accuracy
+## What the AI research produced besides accuracy
 
 - **Negative results with mechanisms**: ROI crop, keyframes,
   3,447-dim dynamics at small n, shape-only audio, int8 GLR,

@@ -679,3 +679,11 @@ calibration save atomic. Recovery: reopen app (safe mode if needed),
 export log, send. Temporary manual recovery if still unopenable:
 clear app data (loses calibration + settings + log) or uninstall/
 reinstall (same loss).
+
+## 2026-12-25 — Naming: AI research, not self-evolution (Kiji)
+
+Kiji: the process is not called self-evolution; it is AI research.
+docs/self-improvement.md renamed to docs/ai-research.md (git mv,
+history preserved); current docs (README, ENGINEERING, AGENTS,
+research-plan) use AI research wording. Historical entries above
+keep their original wording.
