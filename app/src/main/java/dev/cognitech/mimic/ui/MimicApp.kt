@@ -292,12 +292,20 @@ private fun BenchmarkScreen() {
     DisposableEffect(glr) {
         onDispose {
             glr?.let { src ->
-                val snap = session.snapshot(android.os.SystemClock.elapsedRealtime())
-                if (snap.frames > 0) {
-                    Log.i(
-                        "MimicBenchmark",
-                        "FINAL " + formatBenchmarkLogLine("glr-fp16-${src.delegateLabel}", snap),
-                    )
+                // Stop path: never let summary/logging/close crash the
+                // UI. Empty or single-sample sessions snapshot safely
+                // (BenchmarkStats), and close() waits out in-flight
+                // inference on the analyzer thread.
+                try {
+                    val snap = session.snapshot(android.os.SystemClock.elapsedRealtime())
+                    if (snap.frames > 0) {
+                        Log.i(
+                            "MimicBenchmark",
+                            "FINAL " + formatBenchmarkLogLine("glr-fp16-${src.delegateLabel}", snap),
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w("MimicBenchmark", "final snapshot failed", e)
                 }
                 src.close()
             }
@@ -333,7 +341,9 @@ private fun BenchmarkScreen() {
                 "Records benchmark session data (fps / latency / thermal " +
                     "throttling) — not video. Camera frames are never stored.",
             )
-            Button(onClick = { running = !running; snapshot = null }) {
+            // Keep the final snapshot visible after Stop so the
+            // sustained fps / verdict can be read; cleared on start.
+            Button(onClick = { if (!running) snapshot = null; running = !running }) {
                 Text(if (running) "Stop session" else "Record session")
             }
             Spacer(Modifier.height(10.dp))

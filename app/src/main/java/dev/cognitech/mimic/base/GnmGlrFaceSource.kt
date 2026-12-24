@@ -53,6 +53,17 @@ class GnmGlrFaceSource(
     private var interpreter: Interpreter? = null
     private var gpuDelegate: GpuDelegate? = null
 
+    /**
+     * Guards interpreter/delegate lifetime: onFrame runs on the camera
+     * analyzer thread while close() is called from the UI thread
+     * (Benchmark Stop). Closing a TFLite Interpreter mid-inference is
+     * a native use-after-free and crashes the process, so inference
+     * and close are mutually exclusive and frames after close are
+     * dropped.
+     */
+    private val inferenceLock = Any()
+    @Volatile private var closed = false
+
     override fun start(listener: (FaceObservation) -> Unit) {
         this.listener = listener
         if (interpreter != null) return
@@ -89,7 +100,23 @@ class GnmGlrFaceSource(
 
     /** Submit one upright front-camera frame; runs synchronously. */
     fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) {
-        val itp = interpreter ?: return
+        synchronized(inferenceLock) {
+            if (closed) return
+            val itp = interpreter ?: return
+            try {
+                runFrame(itp, bitmap, timestampMs, captureTimestampNs)
+            } catch (e: Exception) {
+                onError("GLR inference failed: ${e.message}")
+            }
+        }
+    }
+
+    private fun runFrame(
+        itp: Interpreter,
+        bitmap: Bitmap,
+        timestampMs: Long,
+        captureTimestampNs: Long,
+    ) {
         val frameStartNs = SystemClock.elapsedRealtimeNanos()
         val scaled = Bitmap.createScaledBitmap(bitmap, INPUT, INPUT, true)
         val input = ByteBuffer.allocateDirect(INPUT * INPUT * 3)
@@ -147,8 +174,25 @@ class GnmGlrFaceSource(
     }
 
     override fun close() {
-        interpreter?.close(); interpreter = null
-        gpuDelegate?.close(); gpuDelegate = null
+        // Waits for any in-flight inference to finish; frames that
+        // arrive afterwards see `closed` and are dropped. Idempotent.
+        synchronized(inferenceLock) {
+            if (closed) return
+            closed = true
+            listener = null
+            try {
+                interpreter?.close()
+            } catch (e: Exception) {
+                onError("GLR close failed: ${e.message}")
+            }
+            interpreter = null
+            try {
+                gpuDelegate?.close()
+            } catch (e: Exception) {
+                onError("GLR delegate close failed: ${e.message}")
+            }
+            gpuDelegate = null
+        }
     }
 
     companion object {

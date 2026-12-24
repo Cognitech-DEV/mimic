@@ -87,6 +87,30 @@ class BenchmarkStatsTest {
     }
 
     @Test
+    fun stopWithNoFramesIsSafe() {
+        // Stop pressed before any frame (or during warmup only):
+        // snapshot + log line must not throw or divide by zero.
+        val empty = BenchmarkSession(warmupFrames = 0).snapshot(5_000)
+        assertEquals(0, empty.frames)
+        assertEquals(BenchmarkVerdict.WARMING_UP, empty.verdict)
+        assertTrue(formatBenchmarkLogLine("glr-fp16-cpu-xnnpack", empty).contains("frames=0"))
+        val warmupOnly = BenchmarkSession(warmupFrames = 10)
+        repeat(3) { warmupOnly.record(it * 50L, 1.0, 2.0, 3.0) }
+        assertEquals(0, warmupOnly.snapshot(1_000).frames)
+    }
+
+    @Test
+    fun stopWithSingleSampleIsSafe() {
+        val session = BenchmarkSession(warmupFrames = 0)
+        session.record(1_000, 1.0, 2.0, 3.0)
+        val snap = session.snapshot(1_000)
+        assertEquals(1, snap.frames)
+        assertEquals(3.0, snap.totalLatency.p95Ms, 0.0)
+        assertNull(snap.throttleRatio)
+        assertTrue(formatBenchmarkLogLine("glr-fp16-gpu", snap).contains("frames=1"))
+    }
+
+    @Test
     fun logLineCarriesConfigAndBuckets() {
         val session = BenchmarkSession(warmupFrames = 0)
         feed(session, fps = 20, seconds = 25)
