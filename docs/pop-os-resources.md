@@ -217,3 +217,12 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   build in existing `~/mimic-build` tree
   (`build-live-bias.log`, lint+test+assemble green), APK copied
   out. No new directories/downloads/ports/services.
+- 2026-12-24 18:29 JST: debug-log lifecycle schema v2 build
+  (`build-debuglog-lifecycle.log`, lint+test+assemble green,
+  GIT_COMMIT=b3a28d610ae8 baked into BuildConfig; APK
+  versionCode 1567289 / versionName 0.2.0+b3a28d610ae8,
+  154,876,412 B, sha256 5f2beeb7…04ee6d) in existing
+  `~/mimic-build` tree; source tarball refreshed
+  (`mimic-src.tgz`); `/tmp/apkcheck` dex-strings scratch on pop-os
+  (restore: `rm -rf /tmp/apkcheck`). No new directories/downloads/
+  ports/services; restore unchanged.
