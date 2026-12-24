@@ -191,3 +191,9 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   `phase2_pair1.done`, `phase2_pair1_results.{json,csv}`
   (~27 KB total). Disk 929G / 95G used / 787G avail. Nothing
   deleted; restore unchanged (`rm -rf ~/mimic-harness`).
+- 2026-12-24 14:17 JST: phase-2 main config export + ship build:
+  new file `~/mimic-harness/export_phase2_models.py` (~13 KB),
+  outputs in /tmp (`phase2_models.bin` 801,885 B, fixture/report
+  ~50 KB, transient, restore `rm /tmp/phase2_*`); build in existing
+  `~/mimic-build` tree (`build-phase2-export.log`), APK copied out.
+  No new directories/downloads/ports/services; restore unchanged.

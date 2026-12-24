@@ -55,6 +55,10 @@ data class AudioFrame(
     val mfcc: FloatArray,
     /** 0..1 signal quality (SNR estimate). */
     val quality: Float,
+    /** Spectral rolloff (85%) Hz; 0 when unavailable. */
+    val spectralRolloffHz: Float = 0f,
+    /** Zero-crossing rate 0..1. */
+    val zeroCrossingRate: Float = 0f,
     /** Capture/production timing; see SignalTiming. */
     val timing: SignalTiming? = null,
 ) {

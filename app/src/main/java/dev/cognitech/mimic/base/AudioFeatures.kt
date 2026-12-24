@@ -35,6 +35,8 @@ object AudioFeatures {
             logF0 = if (f0 > 0f) ln(f0) else 0f,
             logEnergy = ln(rms.coerceAtLeast(1e-6f)),
             spectralCentroidHz = centroid,
+            spectralRolloffHz = spectralRolloff(mag),
+            zeroCrossingRate = zeroCrossingRate(samples),
             mfcc = mfcc(mag),
             quality = ((db - noiseFloorDb) / 30f).coerceIn(0f, 1f),
             timing = timing,
@@ -102,6 +104,26 @@ object AudioFeatures {
             num += f * mag[i]; den += mag[i]
         }
         return if (den > 0) (num / den).toFloat() else 0f
+    }
+
+    private fun spectralRolloff(mag: FloatArray): Float {
+        val total = mag.sumOf { it.toDouble() }
+        if (total <= 0) return 0f
+        var acc = 0.0
+        for (i in mag.indices) {
+            acc += mag[i]
+            if (acc >= 0.85 * total) return i.toFloat() * SAMPLE_RATE / FRAME
+        }
+        return SAMPLE_RATE / 2f
+    }
+
+    private fun zeroCrossingRate(samples: FloatArray): Float {
+        if (samples.size < 2) return 0f
+        var crossings = 0
+        for (i in 1 until samples.size) {
+            if ((samples[i] >= 0f) != (samples[i - 1] >= 0f)) crossings++
+        }
+        return crossings.toFloat() / (samples.size - 1)
     }
 
     /** F0 via normalized autocorrelation, 60..500 Hz. */

@@ -14,13 +14,16 @@ import kotlin.math.sqrt
  * voiced frames, decision stride 250 ms, late fusion via
  * [WeightedEmotionFusion]. Cold start is progressive: short windows
  * produce estimates immediately, confidence scales with window fill.
- * Face classifier is learned (CREMA-D-only weights, see
- * LearnedEmotionEstimator; GLR backend via solver coefficients +
- * GnmLearnedEstimator); voice remains rule-based arousal-led.
+ * Classifiers are the phase-2 pair-1 main config when the asset is
+ * present (Phase2Models: GNM/blendshape HGB + audio logreg, CREMA-D
+ * only, neutral calibration, fusion w=0.5); the phase-1 learned /
+ * rule-based estimators remain as fallback if the asset is missing.
  */
 class WindowedEmotionEngine(
     private val faceEstimator: EmotionEstimator = RuleBasedEmotionEstimator(smoothing = 0f),
     private val gnmEstimator: GnmLearnedEstimator? = null,
+    private val phase2: Phase2Models? = null,
+    private val calibration: CalibrationProfile = CalibrationProfile(),
     private val fusion: WeightedEmotionFusion = WeightedEmotionFusion(),
     private val faceWindowMs: Long = 3000,
     private val audioVoicedWindowMs: Long = 4000,
@@ -42,14 +45,35 @@ class WindowedEmotionEngine(
         val faceReliability = if (faceObs.isEmpty()) 0f
             else (faceObs.size / (faceWindowMs / 1000f * 15f)).coerceIn(0.2f, 1f)
 
+        val audioWindow = audioBuf.window(nowMs, audioVoicedWindowMs)
         val voiced = audioBuf.window(nowMs, 30_000).filter { it.voiced }
             .takeLast((audioVoicedWindowMs / 32).toInt())
-        val voice = voiceEstimate(voiced)
+        val voice = if (phase2 != null) {
+            AudioWindowFeatures.compute(audioWindow)?.let { feats ->
+                Phase2Models.estimate(phase2.audioProbs(feats, calibration))
+            }
+        } else {
+            voiceEstimate(voiced)
+        }
         val voiceReliability = if (voiced.isEmpty()) 0f
             else (voiced.map { it.quality }.average().toFloat() *
                 (voiced.size / (audioVoicedWindowMs / 32f)).coerceIn(0.2f, 1f))
                 .coerceIn(0f, 1f)
 
+        if (phase2 != null && face != null && voice != null) {
+            // Reported config: late log-linear fusion w=0.5 frozen.
+            val pooled = Phase2Models.LABELS.map { label ->
+                val pf = (face.probabilities[label] ?: 0f).coerceAtLeast(1e-6f)
+                val pv = (voice.probabilities[label] ?: 0f).coerceAtLeast(1e-6f)
+                exp(0.5 * kotlin.math.ln(pf.toDouble()) +
+                    0.5 * kotlin.math.ln(pv.toDouble()))
+            }.toDoubleArray()
+            val total = pooled.sum().coerceAtLeast(1e-12)
+            return Phase2Models.estimate(
+                DoubleArray(pooled.size) { pooled[it] / total },
+                confidenceScale = maxOf(faceReliability, voiceReliability),
+            )
+        }
         return fusion.fuse(face, faceReliability, voice, voiceReliability)
     }
 
@@ -65,7 +89,30 @@ class WindowedEmotionEngine(
             // over the window, as trained). Null only if the
             // classifier asset is missing.
             val exprs = obs.mapNotNull { it.expression }
-            return if (exprs.isEmpty()) null else gnmEstimator?.estimate(exprs)
+            if (exprs.isEmpty()) return null
+            if (phase2 != null) {
+                val feature = DoubleArray(766) { i ->
+                    val dim = i % 383
+                    if (i < 383) {
+                        exprs.sumOf { it[dim].toDouble() } / exprs.size
+                    } else {
+                        exprs.maxOf { kotlin.math.abs(it[dim].toDouble()) }
+                    }
+                }
+                return Phase2Models.estimate(phase2.gnmProbs(feature, calibration))
+            }
+            return gnmEstimator?.estimate(exprs)
+        }
+        if (phase2 != null) {
+            val names = phase2.blendshapeNames
+            val feature = DoubleArray(104) { i ->
+                val name = names[i % 52]
+                val values = obs.map { (it.blendshapes[name] ?: 0f).toDouble() }
+                if (i < 52) values.average() else values.max()
+            }
+            return Phase2Models.estimate(
+                phase2.blendshapeProbs(feature, calibration),
+            )
         }
         val names = obs.last { it.blendshapes.isNotEmpty() }.blendshapes.keys
         val merged = mutableMapOf<String, Float>()

@@ -72,9 +72,11 @@ import dev.cognitech.mimic.core.Settings
 import dev.cognitech.mimic.core.formatBenchmarkLogLine
 import dev.cognitech.mimic.emotion.EmotionEstimate
 import dev.cognitech.mimic.emotion.EmotionLabel
+import dev.cognitech.mimic.emotion.AudioWindowFeatures
+import dev.cognitech.mimic.emotion.CalibrationProfile
+import dev.cognitech.mimic.emotion.Phase2Models
 import dev.cognitech.mimic.emotion.WindowedEmotionEngine
 import dev.cognitech.mimic.tracking.FaceObservation
-import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 import dev.cognitech.mimic.ui.overlay.FaceOverlay
 import dev.cognitech.mimic.ui.overlay.Indigo
 import dev.cognitech.mimic.ui.overlay.OverlayMode
@@ -297,7 +299,17 @@ private fun LiveScreen() {
             context.assets.open("gnm_emotion_classifier.json")
                 .bufferedReader().readText()
         }.getOrNull()
+        val phase2 = runCatching {
+            Phase2Models(context.assets.open("phase2_models.bin").readBytes())
+        }.getOrNull()
+        val calibration = runCatching {
+            CalibrationProfile.decode(
+                java.io.File(context.filesDir, "calibration.bin").readBytes(),
+            )
+        }.getOrNull() ?: CalibrationProfile()
         WindowedEmotionEngine(
+            phase2 = phase2,
+            calibration = calibration,
             faceEstimator = if (json != null) {
                 dev.cognitech.mimic.emotion.LearnedEmotionEstimator(json)
             } else {
@@ -677,35 +689,167 @@ private fun BenchmarkScreen() {
 @Composable
 private fun CalibrateScreen() {
     val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    var backend by remember { mutableStateOf(settings.faceBackend) }
     var faceSeen by remember { mutableStateOf(false) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var targetSec by remember { mutableStateOf(10) }
     var progress by remember { mutableStateOf(0f) }
-    val tracker = remember {
-        MediaPipeFaceTracker(
-            context = context,
-            onResult = { result ->
-                faceSeen = result.observation != null
-                if (startedAt > 0L && faceSeen) {
-                    progress = ((android.os.SystemClock.uptimeMillis() - startedAt) /
-                        (targetSec * 1000f)).coerceIn(0f, 1f)
-                }
-            },
-            onError = { },
-            useGpu = false,
-        )
+    var status by remember { mutableStateOf<String?>(null) }
+    // Neutral enrollment samples (per-frame), split into 1 s
+    // subwindows at save time for clip-level mean/std.
+    val faceSamples = remember(backend) {
+        mutableListOf<Pair<Long, DoubleArray>>()
     }
-    DisposableEffect(Unit) { onDispose { tracker.close() } }
+    val audioSamples = remember {
+        mutableListOf<dev.cognitech.mimic.base.AudioFrame>()
+    }
+    val phase2 = remember {
+        runCatching {
+            Phase2Models(context.assets.open("phase2_models.bin").readBytes())
+        }.getOrNull()
+    }
+    val source = remember(backend) {
+        createFaceSource(context, backend, AccelerationDelegate.CPU_XNNPACK,
+            onError = { status = "error: $it" })
+    }
+    DisposableEffect(source) {
+        source.start { obs ->
+            faceSeen = obs.landmarks.isNotEmpty()
+            if (startedAt > 0L && faceSeen) {
+                val now = android.os.SystemClock.uptimeMillis()
+                progress = ((now - startedAt) / (targetSec * 1000f))
+                    .coerceIn(0f, 1f)
+                val sample = when {
+                    obs.expression != null ->
+                        DoubleArray(383) { obs.expression[it].toDouble() }
+                    obs.blendshapes.isNotEmpty() && phase2 != null ->
+                        DoubleArray(52) {
+                            (obs.blendshapes[phase2.blendshapeNames[it]] ?: 0f)
+                                .toDouble()
+                        }
+                    else -> null
+                }
+                if (sample != null) {
+                    synchronized(faceSamples) { faceSamples += now to sample }
+                }
+            }
+        }
+        onDispose { source.stop(); source.close() }
+    }
+    val mic = remember { MicAudioSource() }
+    DisposableEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) mic.start { frame ->
+            if (startedAt > 0L) synchronized(audioSamples) { audioSamples += frame }
+        }
+        onDispose { mic.close() }
+    }
+    fun finishEnrollment() {
+        val models = phase2
+        if (models == null) {
+            status = "phase2 model asset missing"
+            return
+        }
+        val existing = runCatching {
+            CalibrationProfile.decode(
+                java.io.File(context.filesDir, "calibration.bin").readBytes(),
+            )
+        }.getOrNull() ?: CalibrationProfile()
+        // 1 s subwindow clip-level features -> neutral mean/std.
+        fun subwindowFeatures(
+            samples: List<Pair<Long, DoubleArray>>, peakAbs: Boolean,
+        ): List<DoubleArray> {
+            if (samples.isEmpty()) return emptyList()
+            val t0 = samples.first().first
+            return samples.groupBy { (it.first - t0) / 1000 }.values
+                .filter { it.size >= 3 }
+                .map { group ->
+                    val dim = group.first().second.size
+                    DoubleArray(dim * 2) { i ->
+                        val d = i % dim
+                        if (i < dim) {
+                            group.sumOf { it.second[d] } / group.size
+                        } else if (peakAbs) {
+                            group.maxOf { kotlin.math.abs(it.second[d]) }
+                        } else {
+                            group.maxOf { it.second[d] }
+                        }
+                    }
+                }
+        }
+        fun meanOf(rows: List<DoubleArray>, dim: Int): FloatArray =
+            FloatArray(dim) { d ->
+                (rows.sumOf { it[d] } / rows.size).toFloat()
+            }
+        fun stdOf(rows: List<DoubleArray>, dim: Int): FloatArray =
+            FloatArray(dim) { d ->
+                val m = rows.sumOf { it[d] } / rows.size
+                kotlin.math.sqrt(
+                    rows.sumOf { (it[d] - m) * (it[d] - m) } / rows.size,
+                ).toFloat()
+            }
+        var profile = existing.copy(enrolled = true)
+        val faceRows = synchronized(faceSamples) {
+            subwindowFeatures(faceSamples.toList(), backend == FaceBackend.GNM_GLR)
+        }
+        if (faceRows.isNotEmpty()) {
+            profile = if (backend == FaceBackend.GNM_GLR) {
+                profile.copy(
+                    gnmNeutralMean = meanOf(faceRows, 383),
+                    gnmNeutralStd = stdOf(faceRows, 766),
+                )
+            } else {
+                profile.copy(blendshapeNeutralMean = meanOf(faceRows, 52))
+            }
+        }
+        val audioRows = synchronized(audioSamples) {
+            val frames = audioSamples.toList()
+            if (frames.isEmpty()) {
+                emptyList()
+            } else {
+                val t0 = frames.first().timestampMs
+                frames.groupBy { (it.timestampMs - t0) / 1000 }.values
+                    .mapNotNull { AudioWindowFeatures.compute(it) }
+            }
+        }
+        if (audioRows.isNotEmpty()) {
+            profile = profile.copy(
+                audioNeutralMean = meanOf(audioRows, 33),
+                audioNeutralStd = stdOf(audioRows, 33),
+            )
+        }
+        runCatching {
+            java.io.File(context.filesDir, "calibration.bin")
+                .writeBytes(profile.encode())
+            status = "Saved neutral calibration " +
+                "(${faceRows.size} face + ${audioRows.size} audio " +
+                "subwindows, ${backend.label}). Speak neutrally during " +
+                "enrollment for the audio baseline."
+        }.onFailure { status = "save failed: ${it.message}" }
+        startedAt = 0L
+    }
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxWidth().fillMaxHeight(0.55f)
                 .clipToBounds().background(Color.Black),
         ) {
             CameraPreview(Modifier.fillMaxSize()) { bitmap, ts, captureNs ->
-                tracker.onFrame(bitmap, ts, captureNs)
+                source.onFrame(bitmap, ts, captureNs)
+            }
+            Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                BackendSelector(backend) { b ->
+                    backend = b; settings.faceBackend = b
+                }
             }
             Text(
-                if (faceSeen) "Face found — hold a neutral expression" else "Center your face",
+                if (faceSeen) {
+                    "Face found — hold a neutral expression, speak neutrally"
+                } else {
+                    "Center your face"
+                },
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
             )
@@ -713,8 +857,9 @@ private fun CalibrateScreen() {
         Column(Modifier.fillMaxWidth().weight(1f).padding(16.dp)) {
             Text("Calibrate", style = MaterialTheme.typography.headlineSmall, color = Indigo)
             Text(
-                "Neutral enrollment builds your personal baseline on-device. " +
-                    "It is used for normalization only, never identification.",
+                "Neutral enrollment builds your personal baseline on-device " +
+                    "(face + voice). It is used for normalization only, " +
+                    "never identification. Enroll once per backend.",
             )
             Spacer(Modifier.height(12.dp))
             Text("Convergence")
@@ -727,17 +872,27 @@ private fun CalibrateScreen() {
             Row {
                 Button(onClick = {
                     targetSec = 10; progress = 0f
+                    synchronized(faceSamples) { faceSamples.clear() }
+                    synchronized(audioSamples) { audioSamples.clear() }
                     startedAt = android.os.SystemClock.uptimeMillis()
                 }) { Text("Quick 10s") }
                 Spacer(Modifier.width(12.dp))
                 Button(onClick = {
                     targetSec = 60; progress = 0f
+                    synchronized(faceSamples) { faceSamples.clear() }
+                    synchronized(audioSamples) { audioSamples.clear() }
                     startedAt = android.os.SystemClock.uptimeMillis()
                 }) { Text("Full 60s") }
             }
-            if (progress >= 1f) {
+            if (progress >= 1f && startedAt > 0L) {
                 Spacer(Modifier.height(10.dp))
-                Text("Enrollment window complete.", color = Color(0xFF1B7A43))
+                Button(onClick = { finishEnrollment() }) {
+                    Text("Save calibration")
+                }
+            }
+            status?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, color = Indigo)
             }
         }
     }

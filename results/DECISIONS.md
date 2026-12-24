@@ -555,3 +555,15 @@ on dev/next fresh actors. Val actors 1081-1091 consumed for
 reporting; tune on dev CV only. Next levers: audio
 features/model, FEAR face dynamics, temporal features at
 scale, dev-tuned fusion. results/phase2-pair1/.
+
+## 2026-12-24 Phase-2 main config shipped in app
+
+76.1% config exported: GNM/blendshape HGB + audio logreg + w0.5
+fusion + neutral calibration, CREMA-D-only weights (ODbL NOTICE),
+asset phase2_models.bin 801,885 B, Kotlin tree traversal verified
+bit-exact vs sklearn on val pool (max diff 0.0), synthetic-fixture
+unit test. Calibrate screen enrolls per-backend neutral face +
+voice (population defaults otherwise; 76.1 assumes enrollment).
+Live audio features approximate harness librosa clip features from
+streaming frames — live accuracy unmeasured, not claimed.
+results/phase2-export/.
