@@ -197,3 +197,12 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   ~50 KB, transient, restore `rm /tmp/phase2_*`); build in existing
   `~/mimic-build` tree (`build-phase2-export.log`), APK copied out.
   No new directories/downloads/ports/services; restore unchanged.
+- 2026-12-24 16:00 JST: phase-2 pair-2 academic done: new files
+  `~/mimic-harness/phase2_pair2_extract.py` (5,618 B),
+  `phase2_pair2_eval.py` (16,983 B), `phase2_pair2.log` (3,411 B),
+  `phase2_pair2_results.{json,csv}` (24,311 B),
+  `phase2_pair2_probs.npz` (7,480,965 B),
+  `phase2/audio_rich.json` (24,299,190 B, 7,442x161),
+  `phase2/face_dyn_cache.npz` (120,172,256 B). No installs, no
+  downloads, nothing deleted; restore unchanged
+  (`rm -rf ~/mimic-harness`).

@@ -567,3 +567,25 @@ voice (population defaults otherwise; 76.1 assumes enrollment).
 Live audio features approximate harness librosa clip features from
 streaming frames — live accuracy unmeasured, not claimed.
 results/phase2-export/.
+
+## 2026-12-24 Phase-2 pair 2 academic: rich audio + FEAR dynamics
+
+No fresh actors exist (CREMA-D 91 actors 1001-1091 all consumed in
+pair 1): primary metric dev = 5-fold actor CV in train pool
+1001-1080, all selection on dev OOF; 1081-1091 reported as consumed
+val* only, never zero-tuning. Feature selection switched variance ->
+ANOVA F (in-fold): baseline fused dev 78.3 -> 80.3 re-run control.
+Rich 161-dim eGeMAPS-style audio functionals: audio dev 56.4 ->
+64.4 (LightGBM), 63.2 base+rich logreg; A2 normalization essential.
+GNM dynamics (std/vel/acc/phase/peak-timing, top-400): face dev
+70.6 -> 74.5, FEAR face dev 60.6 -> 65.1 (phase best 65.6);
+dynamics-only 58.1. Fused w0.5 both_new dev 83.6 / val* 80.6, FEAR
+fused dev 67.9 -> 71.8, val* 53.9 -> 54.5 (FEAR still binding;
+dev-tuned FEAR bias +0.2 gives dev FEAR 75.8, not shippable without
+fresh actors). Dev >=80 met on OOF but selection-on-dev + consumed
+val* = no clean >=80 claim; fresh-actor corpus needed to certify.
+emotion2vec+ base deferred: ~90M params, FunASR Model License (not
+Apache), ~119MB int8 third-party ONNX; research A/B only.
+Adoption for engineering pair: F-selection, rich audio, G4 dynamics;
+A7 LightGBM vs A8 logreg audio decided on live-parity features.
+results/phase2-pair2/.
