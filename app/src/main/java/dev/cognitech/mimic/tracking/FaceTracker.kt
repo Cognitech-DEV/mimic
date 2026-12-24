@@ -23,6 +23,11 @@ data class FaceObservation(
     /** Upright analysis-frame size landmarks are normalized against; 0 = unknown. */
     val frameWidth: Int = 0,
     val frameHeight: Int = 0,
+    /** Backend that produced this observation (capabilities.sourceId). */
+    val sourceId: String = "",
+    /** GNM expression coefficients (383, locked dims 0) fitted by the
+     *  GLR solver; null on backends that do not emit them. */
+    val expression: FloatArray? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

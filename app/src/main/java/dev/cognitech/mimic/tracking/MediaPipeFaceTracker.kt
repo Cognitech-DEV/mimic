@@ -41,10 +41,15 @@ class MediaPipeFaceTracker(
     private var inputWidth: Int = 0
     private var inputHeight: Int = 0
 
+    /** Delegate actually in use: "gpu", "cpu", or a CPU fallback label. */
+    var delegateLabel: String = "cpu"
+        private set
+
     init {
         landmarker = if (useGpu) {
-            createLandmarker(context, Delegate.GPU)
+            createLandmarker(context, Delegate.GPU)?.also { delegateLabel = "gpu" }
                 ?: createLandmarker(context, Delegate.CPU)
+                    ?.also { delegateLabel = "cpu-mediapipe-gpu-init-failed" }
         } else {
             createLandmarker(context, Delegate.CPU)
         }
@@ -122,6 +127,7 @@ class MediaPipeFaceTracker(
                     transformationMatrix = null,
                     frameWidth = inputWidth,
                     frameHeight = inputHeight,
+                    sourceId = "mediapipe-face-landmarker",
                     timing = synchronized(pendingCaptureNs) {
                         pendingCaptureNs.remove(result.timestampMs())
                     }?.let { captureNs ->

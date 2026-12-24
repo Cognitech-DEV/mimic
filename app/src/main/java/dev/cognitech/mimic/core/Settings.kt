@@ -3,7 +3,11 @@ package dev.cognitech.mimic.core
 import android.content.Context
 
 enum class GlrPrecision { FP32, FP16, INT8 }
-enum class FaceBackend { MEDIAPIPE, GNM_GLR }
+
+enum class FaceBackend(val label: String, val landmarkCount: Int) {
+    MEDIAPIPE("MediaPipe", 478),
+    GNM_GLR("GNM GLR", 729),
+}
 
 /**
  * User settings. GPU acceleration defaults OFF: development and CI run

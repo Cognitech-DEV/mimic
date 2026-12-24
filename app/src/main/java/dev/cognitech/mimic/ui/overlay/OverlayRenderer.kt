@@ -87,7 +87,12 @@ fun FaceOverlay(
             }
             else -> {
                 val header = SignalHeader(observation.timing, 1f, "ui")
-                val iris = if (observation.landmarks.size >= 474 * 3) 468 to 473 else -1 to -1
+                // Iris indices 468/473 and the face-oval contour are
+                // MediaPipe-478 topology only; GLR 729 has different
+                // indices (canonicalize without eye levelling, Voronoi
+                // boundary = convex hull fallback).
+                val isMediaPipe = observation.landmarks.size == 478 * 3
+                val iris = if (isMediaPipe) 468 to 473 else -1 to -1
                 val c: CanonicalLandmarks =
                     canonicalize(observation.landmarks, header, iris.first, iris.second, aspect = fw / fh)
                 fun can(x: Float, y: Float): Offset {
@@ -114,7 +119,7 @@ fun FaceOverlay(
                         }
                     }
                     OverlayMode.VORONOI -> {
-                        val v = voronoi(c)
+                        val v = voronoi(c, useFaceOval = isMediaPipe)
                         for (cell in v.cells) polygon(cell, Color(0xFF7FD4FF), 1.2f)
                         polygon(v.boundary, Vermillion, 2.5f)
                     }

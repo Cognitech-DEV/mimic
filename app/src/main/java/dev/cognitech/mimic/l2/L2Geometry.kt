@@ -118,11 +118,12 @@ val FACE_OVAL_INDICES = intArrayOf(
 
 /**
  * Face-boundary polygon in canonical space (xy pairs). Uses the real
- * face-oval contour when the backend provides it (MediaPipe 478);
- * convex hull is only a fallback for other backends (GLR 729).
+ * face-oval contour only for the MediaPipe 478 topology — GLR's 729
+ * points have different indices, so applying face-oval indices there
+ * would cut through the face; GLR falls back to the convex hull.
  */
-fun faceBoundary(c: CanonicalLandmarks): FloatArray {
-    if (c.count >= 468) {
+fun faceBoundary(c: CanonicalLandmarks, useFaceOval: Boolean = c.count == 478): FloatArray {
+    if (useFaceOval && c.count >= 468) {
         val out = FloatArray(FACE_OVAL_INDICES.size * 2)
         for (i in FACE_OVAL_INDICES.indices) {
             val idx = FACE_OVAL_INDICES[i]
@@ -171,9 +172,13 @@ class VoronoiFrame(
  * holds for dense face landmarks at neighbours=16; boundary cells
  * are exact by construction (never leave the face outline).
  */
-fun voronoi(c: CanonicalLandmarks, neighbours: Int = 16): VoronoiFrame {
+fun voronoi(
+    c: CanonicalLandmarks,
+    neighbours: Int = 16,
+    useFaceOval: Boolean = c.count == 478,
+): VoronoiFrame {
     val n = c.count
-    val boundary = faceBoundary(c)
+    val boundary = faceBoundary(c, useFaceOval)
     val cells = Array(n) { FloatArray(0) }
     val dist = FloatArray(n)
     val order = IntArray(n)
@@ -354,13 +359,29 @@ fun gaze(blendshapes: Map<String, Float>, landmarks: FloatArray, header: SignalH
         (s("eyeLookInRight") - s("eyeLookOutRight"))) / 2f * 0.6f
     val pitch = ((s("eyeLookDownLeft") + s("eyeLookDownRight")) -
         (s("eyeLookUpLeft") + s("eyeLookUpRight"))) / 2f * 0.5f
-    val iris = if (landmarks.size >= 474 * 3) {
-        floatArrayOf(
+    val count = landmarks.size / 3
+    val iris = when {
+        count == 478 -> floatArrayOf(
             landmarks[468 * 3], landmarks[468 * 3 + 1],
             landmarks[473 * 3], landmarks[473 * 3 + 1],
         )
-    } else {
-        null
+        // GLR 729: eyeball/iris-ring points 291-298 and 647-654
+        // (metadata vertex groups); centroid only — gaze direction
+        // from the ring is unvalidated, so yaw/pitch stay 0 above
+        // (no eyeLook blendshapes on this backend).
+        count == 729 -> {
+            fun centroid(first: Int): Pair<Float, Float> {
+                var x = 0f; var y = 0f
+                for (i in first until first + 8) {
+                    x += landmarks[i * 3]; y += landmarks[i * 3 + 1]
+                }
+                return x / 8f to y / 8f
+            }
+            val (lx, ly) = centroid(291)
+            val (rx, ry) = centroid(647)
+            floatArrayOf(lx, ly, rx, ry)
+        }
+        else -> null
     }
     return GazeEstimate(yaw, pitch, iris, header)
 }

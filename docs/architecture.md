@@ -31,6 +31,16 @@ backend behind `FacePerceptionSource`, gated by the v0.5 benchmark;
 apps negotiate via `FaceSourceCapabilities` (landmark count,
 expression parameter set, uncertainty availability).
 
+The backend is user-selectable in the app (Live / Benchmark /
+Settings dropdowns, persisted as `Settings.faceBackend`): switching
+rebuilds the face source, overlay landmark count follows the backend
+(478 vs 729), and L2 geometry is topology-aware (MediaPipe face-oval
+boundary and iris indices are never applied to GLR points). MediaPipe
+stays the default. GLR emits no blendshapes, so the shipped
+blendshape emotion classifier is unavailable on that backend — Live
+shows an explicit degradation note and fusion falls back to
+audio-only rather than feeding zero features.
+
 ## L1 / L2 / L3 layers (decision, 2026-12-23)
 
 Full catalog and API prototypes: [api-layers.md](api-layers.md).

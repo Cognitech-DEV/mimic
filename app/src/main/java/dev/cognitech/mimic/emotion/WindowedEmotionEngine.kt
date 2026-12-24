@@ -15,10 +15,12 @@ import kotlin.math.sqrt
  * [WeightedEmotionFusion]. Cold start is progressive: short windows
  * produce estimates immediately, confidence scales with window fill.
  * Face classifier is learned (CREMA-D-only weights, see
- * LearnedEmotionEstimator); voice remains rule-based arousal-led.
+ * LearnedEmotionEstimator; GLR backend via solver coefficients +
+ * GnmLearnedEstimator); voice remains rule-based arousal-led.
  */
 class WindowedEmotionEngine(
     private val faceEstimator: EmotionEstimator = RuleBasedEmotionEstimator(smoothing = 0f),
+    private val gnmEstimator: GnmLearnedEstimator? = null,
     private val fusion: WeightedEmotionFusion = WeightedEmotionFusion(),
     private val faceWindowMs: Long = 3000,
     private val audioVoicedWindowMs: Long = 4000,
@@ -29,6 +31,9 @@ class WindowedEmotionEngine(
 
     fun onFace(observation: FaceObservation) = faceBuf.add(observation)
     fun onAudio(frame: AudioFrame) = audioBuf.add(frame)
+
+    /** Drop face history (backend switch: never mix topologies). */
+    fun clearFace() = faceBuf.clear()
 
     /** Fused estimate at [nowMs], or null if neither modality has data. */
     fun estimate(nowMs: Long): EmotionEstimate? {
@@ -51,7 +56,18 @@ class WindowedEmotionEngine(
     /** Mean+peak blendshapes over the window (experiment feature set). */
     private fun faceEstimate(obs: List<FaceObservation>): EmotionEstimate? {
         if (obs.isEmpty()) return null
-        val names = obs.last().blendshapes.keys
+        // GLR emits no blendshapes; its face path is solver-fitted
+        // expression coefficients (below). Never feed all-zero
+        // blendshape features: that yields a bias-only estimate.
+        if (obs.all { it.blendshapes.isEmpty() }) {
+            // GNM GLR backend: solver-fitted expression coefficients
+            // feed the CREMA-D-trained GNM classifier (mean+|peak|
+            // over the window, as trained). Null only if the
+            // classifier asset is missing.
+            val exprs = obs.mapNotNull { it.expression }
+            return if (exprs.isEmpty()) null else gnmEstimator?.estimate(exprs)
+        }
+        val names = obs.last { it.blendshapes.isNotEmpty() }.blendshapes.keys
         val merged = mutableMapOf<String, Float>()
         for (name in names) {
             val values = obs.map { it.blendshapes[name] ?: 0f }

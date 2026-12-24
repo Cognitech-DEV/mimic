@@ -3,6 +3,8 @@ package dev.cognitech.mimic
 import dev.cognitech.mimic.emotion.EmotionEstimate
 import dev.cognitech.mimic.emotion.EmotionLabel
 import dev.cognitech.mimic.emotion.WeightedEmotionFusion
+import dev.cognitech.mimic.emotion.WindowedEmotionEngine
+import dev.cognitech.mimic.tracking.FaceObservation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,6 +39,28 @@ class WeightedEmotionFusionTest {
         )!!
         assertEquals(0.5f, fused.valence, 0.01f)
         assertEquals(0.2f, fused.arousal, 0.01f)
+    }
+
+    @Test
+    fun glrObservationsWithoutBlendshapesYieldNoFaceEmotion() {
+        // GLR path: 729 landmarks, empty blendshapes. Feeding zero
+        // features to the classifier would give a bias-only estimate;
+        // the engine must report no face emotion instead.
+        val engine = WindowedEmotionEngine()
+        repeat(30) { i ->
+            engine.onFace(
+                FaceObservation(
+                    timestampMs = i * 100L,
+                    landmarks = FloatArray(729 * 3),
+                    blendshapes = emptyMap(),
+                    transformationMatrix = null,
+                    sourceId = "gnm-glr-edge-xxs-fp16",
+                ),
+            )
+        }
+        assertNull(engine.estimate(3000L))
+        engine.clearFace()
+        assertNull(engine.estimate(3000L))
     }
 
     @Test

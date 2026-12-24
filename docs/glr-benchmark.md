@@ -7,28 +7,33 @@ are a relative proxy only and never extrapolate to phone fps.
 
 ## In-app benchmark mode
 
-MediaPipe remains the default main path; benchmark mode is a
-research switch in the overlay:
+MediaPipe remains the default main path. Both backends are
+selectable in the Benchmark tab (and in Live / Settings); the
+selection is persisted and switching rebuilds the face source.
 
-1. Install the debug APK (CI artifact `mimic-debug-apk`).
-2. Grant camera permission. Leave "GPU acceleration" OFF for the
-   CPU path (fp16 + XNNPACK, 4 threads), ON for the GPU path
-   (fp16 + GPU delegate; if the device lacks support the overlay
-   label shows `cpu-xnnpack-gpu-unsupported` — that run is a CPU
-   run, not a GPU result).
-3. Turn ON "GLR benchmark (fp16)". Frames now go to
-   `GnmGlrFaceSource` (fp16 asset; falls back to fp32 asset if the
-   fp16 asset was not generated at build time — check the label /
-   build log before trusting a run).
+1. Install the debug APK (built on pop-os; GitHub Actions is not used).
+2. Grant camera permission. In the Benchmark tab select the backend
+   (MediaPipe 478 or GNM GLR 729; stop the session to switch).
+   Leave "GPU acceleration" OFF for the CPU path (GLR: fp16 +
+   XNNPACK, 4 threads), ON for the GPU path (fp16 + GPU delegate;
+   the Delegate line shows what actually ran — a
+   `CPU-XNNPACK fallback` label means that run is a CPU run, not a
+   GPU result).
+3. Tap "Record session". Frames go to the selected backend (GLR:
+   fp16 asset; falls back to fp32 asset if the fp16 asset was not
+   generated at build time — check the label / build log before
+   trusting a run). MediaPipe timing is submit-to-result latency
+   (preprocess reported as 0).
 4. Keep the phone unplugged or note charging state, screen on,
    face in frame, normal room temperature. Run at least 3 minutes
    per path (5 preferred) so thermal throttling appears.
-5. Read the overlay: sustained fps (trailing 30 s), overall fps,
+5. Read the panel: sustained fps (trailing 30 s), overall fps,
    total/inference mean + p95 ms, 10 s bucket fps series,
    throttle ratio (latest full bucket / first full bucket),
    verdict. First 10 frames are warmup and excluded.
-6. Toggling benchmark mode or the GPU switch ends the session and
-   logs a `FINAL` line; lines are also logged every 5 s. Collect
+6. Tapping "Stop session" ends the session, keeps the final numbers
+   on screen, and logs a `FINAL` line; lines are also logged every
+   5 s. Collect
    with: `adb logcat -s MimicBenchmark`.
 
 Total latency = preprocess (scale + pixel pack) + inference;

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import dev.cognitech.mimic.core.GlrPrecision
+import dev.cognitech.mimic.solver.GlrExpressionSolver
 import dev.cognitech.mimic.tracking.FaceObservation
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
@@ -22,8 +23,8 @@ import java.nio.channels.FileChannel
  * precision switching. GPU delegate only when the user enabled GPU
  * acceleration in settings; CPU otherwise. Landmarks are emitted in
  * input-pixel coordinates normalized to 0..1; blendshapes are empty
- * until expression fitting lands, so emotion apps must negotiate via
- * [capabilities].
+ * (GLR has none) and expression coefficients (383) are fitted per
+ * frame by [GlrExpressionSolver] (warm-started ALS).
  */
 class GnmGlrFaceSource(
     private val context: Context,
@@ -36,10 +37,10 @@ class GnmGlrFaceSource(
      * does not change backend behaviour.
      */
     private val onFrameTiming: ((Double, Double, Double) -> Unit)? = null,
-) : FacePerceptionSource {
+) : CameraFrameFaceSource {
 
     /** Path actually in use, for benchmark labelling. Set in [start]. */
-    var delegateLabel: String = if (useGpu) "gpu-requested" else "cpu-xnnpack"
+    override var delegateLabel: String = if (useGpu) "gpu-requested" else "cpu-xnnpack"
         private set
     override val capabilities = FaceSourceCapabilities(
         sourceId = "gnm-glr-edge-xxs-${precision.name.lowercase()}",
@@ -51,6 +52,7 @@ class GnmGlrFaceSource(
     private var listener: ((FaceObservation) -> Unit)? = null
     private var sequence: Long = 0
     private var interpreter: Interpreter? = null
+    private var solver: GlrExpressionSolver? = null
     private var gpuDelegate: GpuDelegate? = null
 
     /**
@@ -68,6 +70,14 @@ class GnmGlrFaceSource(
         this.listener = listener
         if (interpreter != null) return
         try {
+            if (solver == null) {
+                solver = runCatching {
+                    context.assets.open("gnm_solver.bin").use {
+                        GlrExpressionSolver.fromAsset(it)
+                    }
+                }.onFailure { onError("GNM solver asset missing: ${it.message}") }
+                    .getOrNull()
+            }
             val asset = "glr_${precision.name.lowercase()}.tflite"
             val model = loadAsset(asset) ?: loadAsset("glr_fp32.tflite")
                 ?: error("GLR model asset missing")
@@ -109,7 +119,7 @@ class GnmGlrFaceSource(
     }
 
     /** Submit one upright front-camera frame; runs synchronously. */
-    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) {
+    override fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long) {
         synchronized(inferenceLock) {
             if (closed) return
             val itp = interpreter ?: return
@@ -152,6 +162,17 @@ class GnmGlrFaceSource(
             (inferenceDoneNs - preprocessDoneNs) / 1e6,
             (inferenceDoneNs - frameStartNs) / 1e6,
         )
+        // Fit expression coefficients from ROI-pixel landmarks.
+        val expression = solver?.let { s ->
+            val px = FloatArray(729 * 2)
+            val vars = FloatArray(729)
+            for (i in 0 until 729) {
+                px[2 * i] = landmarks[0][i][0]
+                px[2 * i + 1] = landmarks[0][i][1]
+                vars[i] = variances[0][i][0]
+            }
+            runCatching { s.solve(px, vars).first }.getOrNull()
+        }
         val flat = FloatArray(729 * 3)
         val uncertainties = FloatArray(729)
         for (i in 0 until 729) {
@@ -166,8 +187,15 @@ class GnmGlrFaceSource(
             FaceObservation(
                 timestampMs, flat, emptyMap(), null,
                 uncertainties = uncertainties,
-                frameWidth = INPUT,
-                frameHeight = INPUT,
+                // Landmarks are normalized coordinates: the square
+                // 448x448 resize preserves normalized x/y, so report
+                // the camera frame size. Reporting INPUT here made
+                // the overlay map GLR points with a square aspect
+                // against a portrait preview (stretched/misaligned).
+                frameWidth = bitmap.width,
+                frameHeight = bitmap.height,
+                sourceId = capabilities.sourceId,
+                expression = expression,
                 timing = SignalTiming(
                     captureStartNs = captureNs,
                     captureEndNs = captureNs,

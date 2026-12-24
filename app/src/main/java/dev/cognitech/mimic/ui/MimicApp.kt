@@ -1,6 +1,7 @@
 package dev.cognitech.mimic.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,21 +49,24 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import dev.cognitech.mimic.base.CameraFrameFaceSource
 import dev.cognitech.mimic.base.GnmGlrFaceSource
+import dev.cognitech.mimic.base.MediaPipeFaceSource
 import dev.cognitech.mimic.base.MicAudioSource
 import dev.cognitech.mimic.camera.CameraPreview
 import dev.cognitech.mimic.core.BenchmarkGate
 import dev.cognitech.mimic.core.BenchmarkSession
 import dev.cognitech.mimic.core.BenchmarkSnapshot
 import dev.cognitech.mimic.core.BenchmarkVerdict
+import dev.cognitech.mimic.core.FaceBackend
 import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.core.Settings
 import dev.cognitech.mimic.core.formatBenchmarkLogLine
 import dev.cognitech.mimic.emotion.EmotionEstimate
 import dev.cognitech.mimic.emotion.EmotionLabel
 import dev.cognitech.mimic.emotion.WindowedEmotionEngine
+import dev.cognitech.mimic.tracking.FaceObservation
 import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
-import dev.cognitech.mimic.tracking.TrackingResult
 import dev.cognitech.mimic.ui.overlay.FaceOverlay
 import dev.cognitech.mimic.ui.overlay.Indigo
 import dev.cognitech.mimic.ui.overlay.OverlayMode
@@ -147,11 +151,62 @@ fun MimicApp() {
     }
 }
 
+/** Build the face source for [backend]; switching backend rebuilds it. */
+private fun createFaceSource(
+    context: Context,
+    backend: FaceBackend,
+    useGpu: Boolean,
+    onError: (String) -> Unit,
+    onFrameTiming: ((Double, Double, Double) -> Unit)? = null,
+): CameraFrameFaceSource = when (backend) {
+    FaceBackend.MEDIAPIPE -> MediaPipeFaceSource(
+        context = context, onError = onError, useGpu = useGpu,
+        onFrameTiming = onFrameTiming,
+    )
+    FaceBackend.GNM_GLR -> GnmGlrFaceSource(
+        context = context, precision = GlrPrecision.FP16, useGpu = useGpu,
+        onError = onError, onFrameTiming = onFrameTiming,
+    )
+}
+
+/** Backend dropdown (MediaPipe 478 / GNM GLR 729), shared by screens. */
+@Composable
+private fun BackendSelector(
+    backend: FaceBackend,
+    enabled: Boolean = true,
+    onSelect: (FaceBackend) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = Modifier.background(Color.White.copy(alpha = 0.92f)),
+        ) { Text("Backend: ${backend.label}  v", color = Indigo) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            FaceBackend.entries.forEach { b ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            (if (b == backend) "✓ " else "  ") +
+                                "${b.label} · ${b.landmarkCount} landmarks",
+                            color = if (b == backend) Vermillion else Indigo,
+                        )
+                    },
+                    onClick = { open = false; if (b != backend) onSelect(b) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LiveScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    var latest by remember { mutableStateOf<TrackingResult?>(null) }
+    var backend by remember { mutableStateOf(settings.faceBackend) }
+    val gpuEnabled = remember { settings.gpuAcceleration }
+    var latest by remember { mutableStateOf<FaceObservation?>(null) }
     var emotion by remember { mutableStateOf<EmotionEstimate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf(OverlayMode.LANDMARKS) }
@@ -160,23 +215,34 @@ private fun LiveScreen() {
         val json = runCatching {
             context.assets.open("emotion_classifier.json").bufferedReader().readText()
         }.getOrNull()
-        if (json != null) WindowedEmotionEngine(
-            faceEstimator = dev.cognitech.mimic.emotion.LearnedEmotionEstimator(json),
-        ) else WindowedEmotionEngine()
-    }
-    val tracker = remember {
-        MediaPipeFaceTracker(
-            context = context,
-            onResult = { result ->
-                latest = result
-                result.observation?.let { obs ->
-                    engine.onFace(obs)
-                    emotion = engine.estimate(obs.timestampMs)
-                }
+        val gnmJson = runCatching {
+            context.assets.open("gnm_emotion_classifier.json")
+                .bufferedReader().readText()
+        }.getOrNull()
+        WindowedEmotionEngine(
+            faceEstimator = if (json != null) {
+                dev.cognitech.mimic.emotion.LearnedEmotionEstimator(json)
+            } else {
+                dev.cognitech.mimic.emotion.RuleBasedEmotionEstimator(smoothing = 0f)
             },
-            onError = { error = it },
-            useGpu = settings.gpuAcceleration,
+            gnmEstimator = gnmJson?.let {
+                dev.cognitech.mimic.emotion.GnmLearnedEstimator(it)
+            },
         )
+    }
+    // Rebuilt on backend switch; old source is closed by the
+    // DisposableEffect below (GLR close waits out in-flight inference).
+    val source = remember(backend, gpuEnabled) {
+        createFaceSource(context, backend, gpuEnabled, onError = { error = it })
+    }
+    DisposableEffect(source) {
+        latest = null; emotion = null; error = null; engine.clearFace()
+        source.start { obs ->
+            latest = obs
+            engine.onFace(obs)
+            emotion = engine.estimate(obs.timestampMs)
+        }
+        onDispose { source.stop(); source.close() }
     }
     val mic = remember { MicAudioSource() }
     DisposableEffect(Unit) {
@@ -184,7 +250,7 @@ private fun LiveScreen() {
             context, Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) mic.start { frame -> engine.onAudio(frame) }
-        onDispose { mic.close(); tracker.close() }
+        onDispose { mic.close() }
     }
     Column(Modifier.fillMaxSize()) {
         // Fixed 55% video area, clipped: PreviewView's surface can draw
@@ -194,9 +260,14 @@ private fun LiveScreen() {
                 .clipToBounds().background(Color.Black),
         ) {
             CameraPreview(Modifier.fillMaxSize()) { bitmap, ts, captureNs ->
-                tracker.onFrame(bitmap, ts, captureNs)
+                source.onFrame(bitmap, ts, captureNs)
             }
-            latest?.observation?.let { FaceOverlay(it, overlay, Modifier.fillMaxSize()) }
+            latest?.let { FaceOverlay(it, overlay, Modifier.fillMaxSize()) }
+            Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
+                BackendSelector(backend) { b ->
+                    backend = b; settings.faceBackend = b
+                }
+            }
             Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
                 TextButton(
                     onClick = { menuOpen = true },
@@ -230,9 +301,33 @@ private fun LiveScreen() {
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            val pointCount = latest?.let { it.landmarks.size / 3 }
+            Text(
+                "Backend: ${backend.label} · " +
+                    (pointCount?.let { "$it landmarks" }
+                        ?: "${backend.landmarkCount} landmarks expected"),
+                style = MaterialTheme.typography.bodySmall,
+                color = Indigo.copy(alpha = 0.75f),
+            )
+            if (backend == FaceBackend.GNM_GLR) {
+                Text(
+                    "GNM GLR: 729 landmarks + uncertainty, expression " +
+                        "coefficients fitted on-device (ALS solver).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Indigo.copy(alpha = 0.75f),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             val est = emotion
             if (est == null) {
-                Text("Looking for a face…", color = Indigo)
+                Text(
+                    if (backend == FaceBackend.GNM_GLR) {
+                        "Looking for a face…"
+                    } else {
+                        "Looking for a face…"
+                    },
+                    color = Indigo,
+                )
             } else {
                 EmotionLabel.entries.forEach { label ->
                     val p = est.probabilities[label] ?: 0f
@@ -270,21 +365,26 @@ private fun BenchmarkScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     var gpuEnabled by remember { mutableStateOf(settings.gpuAcceleration) }
+    var backend by remember { mutableStateOf(settings.faceBackend) }
     var running by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<BenchmarkSnapshot?>(null) }
     var config by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var delegateStatus by remember { mutableStateOf("not started") }
     var lastLogMs by remember { mutableLongStateOf(0L) }
-    val session = remember(running, gpuEnabled) { BenchmarkSession() }
-    val glr = remember(running, gpuEnabled) {
+    fun configLabel(delegate: String): String = when (backend) {
+        FaceBackend.MEDIAPIPE -> "mediapipe-478-$delegate"
+        FaceBackend.GNM_GLR -> "glr-fp16-$delegate"
+    }
+    val session = remember(running, gpuEnabled, backend) { BenchmarkSession() }
+    val source = remember(running, gpuEnabled, backend) {
         if (!running) {
             null
         } else {
-            var ref: GnmGlrFaceSource? = null
-            GnmGlrFaceSource(
+            var ref: CameraFrameFaceSource? = null
+            createFaceSource(
                 context = context,
-                precision = GlrPrecision.FP16,
+                backend = backend,
                 useGpu = gpuEnabled,
                 onError = { error = it },
                 onFrameTiming = { pre, infer, total ->
@@ -292,7 +392,7 @@ private fun BenchmarkScreen() {
                     session.record(now, pre, infer, total)
                     val snap = session.snapshot(now)
                     snapshot = snap
-                    config = "glr-fp16-${ref?.delegateLabel ?: "unknown"}"
+                    config = configLabel(ref?.delegateLabel ?: "unknown")
                     delegateStatus = ref?.delegateLabel ?: "unknown"
                     if (now - lastLogMs >= 5_000L) {
                         lastLogMs = now
@@ -302,9 +402,9 @@ private fun BenchmarkScreen() {
             ).also { src -> ref = src; src.start { }; delegateStatus = src.delegateLabel }
         }
     }
-    DisposableEffect(glr) {
+    DisposableEffect(source) {
         onDispose {
-            glr?.let { src ->
+            source?.let { src ->
                 // Stop path: never let summary/logging/close crash the
                 // UI. Empty or single-sample sessions snapshot safely
                 // (BenchmarkStats), and close() waits out in-flight
@@ -314,7 +414,7 @@ private fun BenchmarkScreen() {
                     if (snap.frames > 0) {
                         Log.i(
                             "MimicBenchmark",
-                            "FINAL " + formatBenchmarkLogLine("glr-fp16-${src.delegateLabel}", snap),
+                            "FINAL " + formatBenchmarkLogLine(configLabel(src.delegateLabel), snap),
                         )
                     }
                 } catch (e: Exception) {
@@ -328,11 +428,12 @@ private fun BenchmarkScreen() {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             if (running) {
                 CameraPreview(Modifier.fillMaxSize()) { bitmap, ts, captureNs ->
-                    glr?.onFrame(bitmap, ts, captureNs)
+                    source?.onFrame(bitmap, ts, captureNs)
                 }
             } else {
                 Text(
-                    "GLR benchmark (research path)\nMediaPipe stays the default main path.",
+                    "${backend.label} benchmark (${backend.landmarkCount} landmarks)\n" +
+                        "MediaPipe is the default main path; GNM GLR is the research path.",
                     color = Color.White,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
@@ -343,7 +444,21 @@ private fun BenchmarkScreen() {
                 .verticalScroll(rememberScrollState()),
         ) {
             Text("Benchmark", style = MaterialTheme.typography.headlineSmall, color = Indigo)
-            Text("Backend: GNM GLR · Precision: fp16 · XNNPACK CPU / GPU delegate")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BackendSelector(backend, enabled = !running) { b ->
+                    backend = b; settings.faceBackend = b
+                    snapshot = null; error = null; delegateStatus = "not started"
+                }
+                if (running) Text("  stop session to switch backend")
+            }
+            Text(
+                when (backend) {
+                    FaceBackend.MEDIAPIPE ->
+                        "MediaPipe Face Landmarker · 478 landmarks + 52 blendshapes · CPU / GPU delegate"
+                    FaceBackend.GNM_GLR ->
+                        "GNM GLR · 729 landmarks · Precision: fp16 · XNNPACK CPU / GPU delegate"
+                },
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("GPU acceleration (enable on device)", Modifier.weight(1f))
                 Switch(checked = gpuEnabled, onCheckedChange = {
@@ -355,15 +470,18 @@ private fun BenchmarkScreen() {
                     "throttling) — not video. Camera frames are never stored.",
             )
             // Actual delegate in use, so the toggle's effect is verifiable:
-            // "gpu" = GPU delegate active; "cpu-xnnpack*" = CPU path,
-            // suffix gives the fallback reason when GPU was requested.
+            // "gpu" = GPU delegate active; "cpu*" = CPU path, suffix
+            // gives the fallback reason when GPU was requested.
             Text(
                 "Delegate: " + when {
                     delegateStatus == "gpu" -> "GPU delegate active"
+                    delegateStatus == "cpu" -> "CPU (GPU off)"
                     delegateStatus == "cpu-xnnpack" -> "CPU-XNNPACK (GPU off)"
                     delegateStatus.startsWith("cpu-xnnpack-") ->
                         "CPU-XNNPACK fallback — " +
                             delegateStatus.removePrefix("cpu-xnnpack-")
+                    delegateStatus.startsWith("cpu-") ->
+                        "CPU fallback — " + delegateStatus.removePrefix("cpu-")
                     else -> delegateStatus
                 },
                 color = if (delegateStatus == "gpu") Color(0xFF1B7A43) else Indigo,
@@ -482,10 +600,21 @@ private fun SettingsScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     var gpu by remember { mutableStateOf(settings.gpuAcceleration) }
+    var backend by remember { mutableStateOf(settings.faceBackend) }
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
     ) {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, color = Indigo)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Face backend", Modifier.weight(1f))
+            BackendSelector(backend) { b -> backend = b; settings.faceBackend = b }
+        }
+        Text(
+            "MediaPipe (478 landmarks + blendshapes) is the default main " +
+                "path. GNM GLR (729 landmarks + solver-fitted expression) is the research path.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("GPU acceleration", Modifier.weight(1f))
             Switch(checked = gpu, onCheckedChange = {

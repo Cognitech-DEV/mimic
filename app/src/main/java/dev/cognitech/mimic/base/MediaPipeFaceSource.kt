@@ -14,7 +14,14 @@ class MediaPipeFaceSource(
     context: Context,
     private val onError: (String) -> Unit,
     useGpu: Boolean = false,
-) : FacePerceptionSource {
+    /**
+     * Optional per-frame timing hook for benchmark mode:
+     * (preprocessMs, inferenceMs, totalMs). MediaPipe reports only
+     * submit-to-result latency, so preprocess is 0 and total equals
+     * inference. Fires also on no-face frames so fps stays honest.
+     */
+    private val onFrameTiming: ((Double, Double, Double) -> Unit)? = null,
+) : CameraFrameFaceSource {
     override val capabilities = FaceSourceCapabilities(
         sourceId = "mediapipe-face-landmarker",
         landmarkCount = 478,
@@ -25,17 +32,23 @@ class MediaPipeFaceSource(
     private var listener: ((FaceObservation) -> Unit)? = null
     private val tracker = MediaPipeFaceTracker(
         context = context,
-        onResult = { result -> result.observation?.let { listener?.invoke(it) } },
+        onResult = { result ->
+            val ms = result.inferenceMs.toDouble()
+            onFrameTiming?.invoke(0.0, ms, ms)
+            result.observation?.let { listener?.invoke(it) }
+        },
         onError = onError,
         useGpu = useGpu,
     )
+
+    override val delegateLabel: String get() = tracker.delegateLabel
 
     override fun start(listener: (FaceObservation) -> Unit) {
         this.listener = listener
     }
 
     /** Camera frames are pushed by the camera layer (CameraX analyzer). */
-    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0) =
+    override fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long) =
         tracker.onFrame(bitmap, timestampMs, captureTimestampNs)
 
     override fun stop() {

@@ -471,3 +471,25 @@ Kiji measured on his Fold8: GNM GLR approx 9-10 fps, close to the
 >=3 min run and thermal behaviour still owed before the gate verdict.
 Live-screen layout bug from the same session (panel text over video)
 fixed: video fixed at 55% height and clipped, opaque panel below.
+
+## 2026-12-24 Solver Kotlin port + GLR face emotion un-degraded
+Kiji: GLR without the solver has no point. Ported
+harness/glr_expression_solver.py to app GlrExpressionSolver (ALS:
+2D similarity + ridge expression, 350 free dims, tongue/iris/pupil
+locked, variance weights, precomputed Cholesky, warm start 2 iters
+after cold 4). Basis asset generated at build time from SHA-pinned
+gnm_head.npz + GLR metadata (harness/make_solver_asset.py): 729
+landmark subset, int16 per-dim quantized, 1,028,544 B (vs 53 MB
+npz); Gram+Cholesky computed at init. GLR backend now emits 383
+expression coefficients per frame; face emotion via
+GnmLearnedEstimator (logreg, mean+|peak|, top-100 variance features
+selected by actor CV in training pool, C=0.01), weights trained
+CREMA-D actors 1001-1015 only (1,217 clips, ODbL/DbCL, no RAVDESS),
+frozen validation actors 1016-1020 face-only 47.8% (404 clips;
+NEUTRAL recall 6.8% binding). Below pair-4 GNM face val 59.7
+(multi-corpus + GB + calibration) and shipped blendshape 60.0
+(different actors): clean-data GNM classifier is the phase-2 data
+scale-up target, not a solved number. Solver budget ~2.8M double
+ops/frame warm (est. 1-3 ms phone, unverified on device; harness
+warm 3.4 ms host CPU). Backend-switch UI (Live/Benchmark/Settings)
+committed in the same change.

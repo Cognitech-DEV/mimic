@@ -5,6 +5,7 @@ import dev.cognitech.mimic.l2.SignalHeader
 import dev.cognitech.mimic.l2.canonicalize
 import dev.cognitech.mimic.l2.contours
 import dev.cognitech.mimic.l2.delaunay
+import dev.cognitech.mimic.l2.convexHull
 import dev.cognitech.mimic.l2.faceBoundary
 import dev.cognitech.mimic.l2.gaze
 import dev.cognitech.mimic.l2.headPose
@@ -68,6 +69,35 @@ class L2GeometryTest {
             }
         }
         assertTrue("most cells non-empty", nonEmpty > c.count / 2)
+    }
+
+    @Test
+    fun glr729BoundaryIsHullNotMediaPipeFaceOval() {
+        // 729 points on a circle: face-oval indices would produce a
+        // 36-point polygon through arbitrary GLR points; the boundary
+        // must be the convex hull instead.
+        val lm = FloatArray(729 * 3)
+        for (i in 0 until 729) {
+            val a = 2.0 * Math.PI * i / 729
+            lm[i * 3] = 0.5f + 0.4f * kotlin.math.cos(a).toFloat()
+            lm[i * 3 + 1] = 0.5f + 0.4f * kotlin.math.sin(a).toFloat()
+        }
+        val c = canonicalize(lm, header)
+        val b = faceBoundary(c)
+        assertEquals(convexHull(c.xy).size * 2, b.size)
+        assertTrue(b.size > 36 * 2)
+    }
+
+    @Test
+    fun glrGazeUsesEyeballRingCentroids() {
+        val lm = FloatArray(729 * 3) { 0.5f }
+        for (i in 291 until 299) { lm[i * 3] = 0.4f; lm[i * 3 + 1] = 0.45f }
+        for (i in 647 until 655) { lm[i * 3] = 0.6f; lm[i * 3 + 1] = 0.45f }
+        val g = gaze(emptyMap(), lm, header)
+        assertNotNull(g.irisXy)
+        assertEquals(0.4f, g.irisXy!![0], 1e-6f)
+        assertEquals(0.6f, g.irisXy!![2], 1e-6f)
+        assertEquals(0f, g.yawRad, 1e-6f)
     }
 
     @Test

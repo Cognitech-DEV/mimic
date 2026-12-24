@@ -8,9 +8,10 @@ See THIRD_PARTY_NOTICES.md for details.
 Mimic is not affiliated with or endorsed by Google. GNM is a Google
 open-source project; this app is an independent client of it.
 
-Emotion classifier weights (app/src/main/assets/emotion_classifier.json)
-were trained on CREMA-D (Cao et al., IEEE Trans. Affective Computing
-2014), actors 1011-1015, under the Open Database License (ODbL) /
+Emotion classifier weights (app/src/main/assets/emotion_classifier.json,
+actors 1011-1015; app/src/main/assets/gnm_emotion_classifier.json,
+actors 1001-1015) were trained on CREMA-D (Cao et al., IEEE Trans.
+Affective Computing 2014), under the Open Database License (ODbL) /
 Database Contents License (DbCL). Attribution: CREMA-D dataset,
 https://github.com/CheyneyComputerScience/CREMA-D
 No RAVDESS data was used for shipped weights.

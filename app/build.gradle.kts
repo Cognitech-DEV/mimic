@@ -159,8 +159,74 @@ val generateGlrFp16 by tasks.registering(Exec::class) {
         }
     }
 }
+
+// GNM solver asset (~1.03 MB basis subset), generated at build time
+// from the official SHA-pinned gnm_head.npz + GLR metadata by
+// harness/make_solver_asset.py. Never committed (model weights).
+// Requires python3 + numpy; without them the task warns and the GLR
+// backend runs without expression fitting.
+val gnmSolverAsset = layout.projectDirectory.file("src/main/assets/gnm_solver.bin")
+val generateGnmSolverAsset by tasks.registering {
+    val downloads = listOf(
+        Triple(
+            "https://huggingface.co/google/gnm-v4/resolve/main/v4_0/gnm_head.npz",
+            "89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44",
+            "gnm_head.npz",
+        ),
+        Triple(
+            "https://huggingface.co/google/glr-v4/resolve/main/" +
+                "v4_0/tflite/glr_head_small/metadata.json",
+            "6e3426d4e9d84eeef0fc6fd29b00ed01ce7ea57d7da85e729a00c16bf41102b2",
+            "glr_metadata.json",
+        ),
+    )
+    inputs.file(layout.projectDirectory.file("../harness/make_solver_asset.py"))
+    outputs.file(gnmSolverAsset)
+    doLast {
+        fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        val cache = layout.buildDirectory.dir("gnm-solver").get().asFile
+        cache.mkdirs()
+        val files = downloads.map { (url, expected, name) ->
+            val target = File(cache, name)
+            if (!target.exists() || sha256(target) != expected) {
+                URI(url).toURL().openStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                check(sha256(target) == expected) { "$name SHA-256 mismatch" }
+            }
+            target
+        }
+        val proc = ProcessBuilder(
+            "python3",
+            layout.projectDirectory.file("../harness/make_solver_asset.py")
+                .asFile.absolutePath,
+            files[0].absolutePath, files[1].absolutePath,
+            gnmSolverAsset.asFile.absolutePath,
+        ).inheritIO().start()
+        if (proc.waitFor() != 0 || !gnmSolverAsset.asFile.exists()) {
+            logger.warn(
+                "generateGnmSolverAsset: asset not generated " +
+                    "(python3+numpy missing?); GLR runs without solver",
+            )
+        }
+    }
+}
 tasks.named("preBuild") {
-    dependsOn(downloadFaceLandmarkerModel, downloadGlrModel, generateGlrFp16)
+    dependsOn(
+        downloadFaceLandmarkerModel, downloadGlrModel, generateGlrFp16,
+        generateGnmSolverAsset,
+    )
 }
 
 dependencies {

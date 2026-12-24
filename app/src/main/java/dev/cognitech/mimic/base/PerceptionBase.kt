@@ -1,5 +1,6 @@
 package dev.cognitech.mimic.base
 
+import android.graphics.Bitmap
 import dev.cognitech.mimic.tracking.FaceObservation
 
 /**
@@ -27,9 +28,18 @@ data class FaceSourceCapabilities(
 
 interface FacePerceptionSource {
     val capabilities: FaceSourceCapabilities
+
+    /** Delegate actually in use after [start] (for UI/benchmark labels). */
+    val delegateLabel: String get() = "unknown"
+
     fun start(listener: (FaceObservation) -> Unit)
     fun stop()
     fun close()
+}
+
+/** Face source fed upright camera frames by the camera layer. */
+interface CameraFrameFaceSource : FacePerceptionSource {
+    fun onFrame(bitmap: Bitmap, timestampMs: Long, captureTimestampNs: Long = 0)
 }
 
 /** One audio analysis frame (hop ~32 ms at 16 kHz). */
