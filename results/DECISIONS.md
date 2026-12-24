@@ -464,3 +464,10 @@ weight license, unmeasured GLR device fps, fp16 asset gap, FEAR
 binding class. Phase-2 proposal: primary target = license-clean
 val >=75, CREMA-D full-corpus training pool first, deep-model A/B
 after data scale-up. Awaiting Kiji decisions listed in the doc.
+
+## 2026-12-24 GNM GLR device fps (Fold8)
+Kiji measured on his Fold8: GNM GLR approx 9-10 fps, close to the
+>=10 fps sustained gate. CPU vs GPU path not yet confirmed; sustained
+>=3 min run and thermal behaviour still owed before the gate verdict.
+Live-screen layout bug from the same session (panel text over video)
+fixed: video fixed at 55% height and clipped, opaque panel below.

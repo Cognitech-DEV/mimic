@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,7 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -184,7 +187,12 @@ private fun LiveScreen() {
         onDispose { mic.close(); tracker.close() }
     }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1.15f).background(Color.Black)) {
+        // Fixed 55% video area, clipped: PreviewView's surface can draw
+        // beyond its layout bounds, which put the panel text over video.
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight(0.55f)
+                .clipToBounds().background(Color.Black),
+        ) {
             CameraPreview(Modifier.fillMaxSize()) { bitmap, ts, captureNs ->
                 tracker.onFrame(bitmap, ts, captureNs)
             }
@@ -215,8 +223,11 @@ private fun LiveScreen() {
                 )
             }
         }
+        // Opaque panel below the video; never overlays the preview.
         Column(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 10.dp)
+            Modifier.fillMaxWidth().weight(1f).zIndex(1f)
+                .background(Color.White)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             val est = emotion
@@ -263,6 +274,7 @@ private fun BenchmarkScreen() {
     var snapshot by remember { mutableStateOf<BenchmarkSnapshot?>(null) }
     var config by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var delegateStatus by remember { mutableStateOf("not started") }
     var lastLogMs by remember { mutableLongStateOf(0L) }
     val session = remember(running, gpuEnabled) { BenchmarkSession() }
     val glr = remember(running, gpuEnabled) {
@@ -281,12 +293,13 @@ private fun BenchmarkScreen() {
                     val snap = session.snapshot(now)
                     snapshot = snap
                     config = "glr-fp16-${ref?.delegateLabel ?: "unknown"}"
+                    delegateStatus = ref?.delegateLabel ?: "unknown"
                     if (now - lastLogMs >= 5_000L) {
                         lastLogMs = now
                         Log.i("MimicBenchmark", formatBenchmarkLogLine(config, snap))
                     }
                 },
-            ).also { src -> ref = src; src.start { } }
+            ).also { src -> ref = src; src.start { }; delegateStatus = src.delegateLabel }
         }
     }
     DisposableEffect(glr) {
@@ -340,6 +353,20 @@ private fun BenchmarkScreen() {
             Text(
                 "Records benchmark session data (fps / latency / thermal " +
                     "throttling) — not video. Camera frames are never stored.",
+            )
+            // Actual delegate in use, so the toggle's effect is verifiable:
+            // "gpu" = GPU delegate active; "cpu-xnnpack*" = CPU path,
+            // suffix gives the fallback reason when GPU was requested.
+            Text(
+                "Delegate: " + when {
+                    delegateStatus == "gpu" -> "GPU delegate active"
+                    delegateStatus == "cpu-xnnpack" -> "CPU-XNNPACK (GPU off)"
+                    delegateStatus.startsWith("cpu-xnnpack-") ->
+                        "CPU-XNNPACK fallback — " +
+                            delegateStatus.removePrefix("cpu-xnnpack-")
+                    else -> delegateStatus
+                },
+                color = if (delegateStatus == "gpu") Color(0xFF1B7A43) else Indigo,
             )
             // Keep the final snapshot visible after Stop so the
             // sustained fps / verdict can be read; cleared on start.
@@ -404,7 +431,10 @@ private fun CalibrateScreen() {
     }
     DisposableEffect(Unit) { onDispose { tracker.close() } }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1.15f).background(Color.Black)) {
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight(0.55f)
+                .clipToBounds().background(Color.Black),
+        ) {
             CameraPreview(Modifier.fillMaxSize()) { bitmap, ts, captureNs ->
                 tracker.onFrame(bitmap, ts, captureNs)
             }

@@ -74,16 +74,26 @@ class GnmGlrFaceSource(
             // E4: XNNPACK delegate on the CPU path (GPU toggle off is
             // the development default); measured on host in
             // results/experiment-matrix/ (pair 3). Phone fps unverified.
-            val options = Interpreter.Options().setNumThreads(4).setUseXNNPACK(true)
+            fun cpuOptions() = Interpreter.Options().setNumThreads(4).setUseXNNPACK(true)
             if (useGpu && CompatibilityList().isDelegateSupportedOnThisDevice) {
-                gpuDelegate = GpuDelegate()
-                options.addDelegate(gpuDelegate)
-                delegateLabel = "gpu"
-            } else if (useGpu) {
-                // Requested but unsupported: fell back to CPU XNNPACK.
-                delegateLabel = "cpu-xnnpack-gpu-unsupported"
+                try {
+                    gpuDelegate = GpuDelegate()
+                    interpreter = Interpreter(
+                        model, cpuOptions().addDelegate(gpuDelegate),
+                    )
+                    delegateLabel = "gpu"
+                } catch (e: Exception) {
+                    // GPU requested and nominally supported, but delegate
+                    // creation/init failed: fall back, label says why.
+                    runCatching { gpuDelegate?.close() }
+                    gpuDelegate = null
+                    interpreter = Interpreter(model, cpuOptions())
+                    delegateLabel = "cpu-xnnpack-gpu-init-failed: ${e.message}"
+                }
+            } else {
+                if (useGpu) delegateLabel = "cpu-xnnpack-gpu-unsupported"
+                interpreter = Interpreter(model, cpuOptions())
             }
-            interpreter = Interpreter(model, options)
         } catch (e: Exception) {
             onError("GLR init failed: ${e.message}")
         }
