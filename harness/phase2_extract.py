@@ -7,7 +7,7 @@ Protocol identical to pair4_extract.py / extract_cremad_v2.py:
   1 thread/worker; lm (729,2) + var saved per clip
 - solver: BatchSolver.solve_batch(iters=4), cold (frames,383)
 - MediaPipe: full frame, blendshape mean/peak/std + pose/gaze aggregates
-- audio: identical feature fn to extract_cremad_audio.py (31 dims)
+- audio: identical feature fn to extract_cremad_audio.py (33 dims)
 
 Split (frozen 2026-12-24): train pool actors 1001-1080, validation
 actors 1081-1091 (extraction only; no training/tuning on validation).
@@ -20,7 +20,13 @@ import os
 import pathlib
 import time
 
-import numpy as np
+# 8 workers x BLAS threads thrashes (load >80 observed 2026-12-24);
+# pin BLAS to 1 thread/worker before numpy loads.
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+           "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT / "phase2"
@@ -291,7 +297,10 @@ def chunks(items, n):
 
 
 def main():
-    from multiprocessing import Pool
+    # spawn, not fork: forking after litert/mediapipe thread pools
+    # deadlocked the librosa/numba audio workers (2026-12-24).
+    from multiprocessing import get_context
+    Pool = get_context("spawn").Pool
     t0 = time.time()
     OUT.mkdir(exist_ok=True)
     for d in ["glr_sequence", "glr_solved", "mp"]:

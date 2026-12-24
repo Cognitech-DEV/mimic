@@ -94,10 +94,17 @@ actors 1081–1091 = 902 clips (extraction only, zero tuning).
 | `AudioMP3/*.mp3` | 0 | 7,442 | 625.1 MB (not downloaded; unused) |
 
 `crema-d/` also holds response CSVs (~65M), `processedResults/`
-4.4M, docs/scripts. pop-os has no `git-lfs`; completion runs via
+4.4M, docs/scripts. pop-os has no `git-lfs`; completion ran via
 `harness/phase2_lfs_download.py` (media.githubusercontent.com,
-size+sha256 verified per object). Download log and final counts are
-appended in §6 when done.
+size+sha256 verified per object).
+
+**Completed 2026-12-24 12:26 JST**: 11,232 objects,
+2,214,089,858 B downloaded in 1,444 s, 0 failures
+(`~/mimic-harness/phase2_download.log`). Final state:
+`VideoFlash` 7,442/7,442 real (2,443,021,141 B), `AudioWAV`
+7,442/7,442 real (605,899,936 B), `AudioMP3` still 7,442 pointers
+(968,558 B, intentionally not downloaded). `crema-d/` total
+3,514,934,973 B.
 
 ## 5. Shared / pre-existing paths Mimic touches (do NOT blind-delete)
 
@@ -116,11 +123,58 @@ stop explicitly with `~/mimic-build/gradle-8.9/bin/gradle --stop`
 workers exist only during a run (`phase2_extract.py`, 8 workers,
 nice 10). No Mimic ports, cron, or systemd units.
 
-## 6. Change log
+## 6. Phase-2 extraction outputs (`~/mimic-harness/phase2/`)
 
-- 2026-12-24 12:01 JST: ledger created (phase 2 pair 1A). Baseline
-  above. Phase-2 LFS completion + full extraction started;
-  increments appended below on completion.
+Full CREMA-D extraction, protocol identical to `pair4_extract.py`
+(every 2nd frame; GLR center-crop 448 fp16; BatchSolver iters=4;
+MediaPipe blendshape mean/peak/std + pose/gaze; audio 33-dim).
+Script: `harness/phase2_extract.py`. Actors 1001–1020 outputs from
+phase 1 are hardlinked in (591,300,562 B shared, no extra disk);
+the rest is new. Apparent size 2,578,579,049 B, of which new disk
+1,980,915,038 B + `audio.json`/`meta.json`/`summary.json` ~6.4 MB.
+
+| Path | Apparent size | Contents |
+|---|---|---|
+| `phase2/glr_sequence/` | 2,166,370,526 B | GLR lm+var, 7,442 clips (1,621 hardlinked) |
+| `phase2/glr_solved/` | 379,154,324 B | solver cold 383-dim, 7,442 clips (1,621 hardlinked) |
+| `phase2/mp/` | 26,690,750 B | MediaPipe aggregates, 7,442 clips (814 hardlinked) |
+| `phase2/audio.json` | 5,582,183 B | audio features, 7,442 rows × 33 dims |
+| `phase2/meta.json` | 780,509 B | clip/actor/emotion/split index |
+| `phase2/summary.json` | 757 B | stage timings + coverage audit |
+| `phase2_download.log`, `phase2_extract{,2,3}.log`, `phase2_extract.done` | ~30 KB | run logs (in `~/mimic-harness/`) |
+
+Coverage audit (2026-12-24 14:04 JST, exit 0): train 6,540 +
+validation 902 clips in **every** modality, 0 failures, all values
+finite. Exceptions: 1 train clip with no MediaPipe face
+(`1076_MTI_SAD_XX.flv`, saved `frames=0`); source anomalies
+`1064_IEO_DIS_MD.flv` is 1,851 frames (925 extracted) and
+`1076_MTI_NEU_XX.flv` is 2 frames (1 extracted). Solver reprojection
+mean on newly solved clips: 7.07 px. Validation actors 1081–1091
+were extracted only — no training/tuning touched them.
+
+Stage wall times: GLR 4,767 s (8 workers), solver 34.7 s,
+MediaPipe 460.5 s, audio 11.5 s. Two operational notes, both fixed
+in-script: BLAS must be pinned to 1 thread/worker (unpinned solver
+thrashed to load >80 and was killed/restarted from checkpoint);
+pools must use spawn (fork deadlocked librosa/numba audio workers).
+
+Restore: `rm -rf ~/mimic-harness/phase2 ~/mimic-harness/phase2_*.log
+~/mimic-harness/phase2_extract.done` (hardlinked phase-1 originals
+survive). Full restore remains §1+§2+§5.
+
+Also observed 2026-12-24 14:05 JST (concurrent NNAPI/resize work,
+not phase-2): `~/mimic-harness/_tmp_*.tflite`, 27 files,
+900,686,736 B. Restore: `rm ~/mimic-harness/_tmp_*.tflite` once
+that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
+
+## 7. Change log
+
+- 2026-12-24 12:01 JST: ledger created (phase 2 pair 1A), baseline
+  §§1–5, pushed `abd7be2`.
+- 2026-12-24 12:26 JST: CREMA-D LFS completion done (§4):
+  +2,214,089,858 B download, `crema-d/` 1.30G → 3.51G apparent.
+- 2026-12-24 14:04 JST: phase-2 full extraction done (§6):
+  +~1.99G new disk. Nothing deleted.
 - 2026-12-24 12:0x JST: debug-log export + NNAPI three-delegate
   build (`:app:lintDebug :app:testDebugUnitTest :app:assembleDebug`)
   in existing `~/mimic-build` tree; APK copied out to dev workspace.
