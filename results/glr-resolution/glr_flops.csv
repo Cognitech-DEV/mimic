@@ -1,0 +1,6 @@
+section,macs_m,share
+spatial_stem_tokenizer,3286.9,0.6885
+fixed_token_head,1487.3,0.3115
+est_latency_ratio_384,,0.8173
+est_latency_ratio_320,,0.6628
+est_latency_ratio_256,,0.5363

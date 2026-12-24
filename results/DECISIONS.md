@@ -511,3 +511,26 @@ layer justified if measured speedup >=2; custom kernels not
 justified. All numbers relative/simulated; calibrate with Fold8
 Benchmark CPU/GPU/NNAPI sustained runs, then re-run.
 results/hetero-sim/.
+
+## 2026-12-24 GLR input resolution + canonical ROI (phase-2 pair 1 eng)
+
+- Question: below-448 GLR input for Fold8 9-10 fps headroom, and
+  canonical detector-box+0.2 ROI vs center crop. 40 RAVDESS frames,
+  fp16 XNNPACK host ratios, deviation vs ROI-x1.2 448 reference.
+- Plain resize fails at 384/320/256: learned pooling tokenizer
+  (28x28 stem -> 10x10 tokens) hard-fixes reshape/pooling shapes.
+  Flatbuffer surgery (interpolated pooling matrices) runs at latency
+  ratios 0.83/0.68/0.58 but deviation mean 5.4/10.3/44.3 px and
+  coefficient RMS deviation 41-145% — unusable, far past the
+  rejected int8 anchor (1.26 px). Solver reprojection hides the
+  damage (similarity absorbs shift); coefficient cosine exposes it.
+- Down-up information-loss proxy: 320 deviation mean 1.11 px,
+  coefficient deviation 3.3%, cosine 0.9996. Pixels suffice; the
+  tokenizer is the blocker. A native/fine-tuned 320 model could
+  gain ~1.46x (FLOPs: spatial stem 68.9% of MACs, estimate matches
+  measured surgery ratios); resize/surgery cannot deliver it.
+- Canonical ROI vs center: deviation median 1.63/mean 3.36 px,
+  coefficient deviation 17%; normalized reprojection/variance
+  slightly favour center (14.2 vs 15.0 orig px). No evidence to
+  switch crops (deviation is not accuracy; detector-ROI emotion
+  A/B still untested). Keep 448 + center crop. results/glr-resolution/.
