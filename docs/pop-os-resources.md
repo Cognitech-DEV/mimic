@@ -226,3 +226,10 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   (`mimic-src.tgz`); `/tmp/apkcheck` dex-strings scratch on pop-os
   (restore: `rm -rf /tmp/apkcheck`). No new directories/downloads/
   ports/services; restore unchanged.
+- 2026-12-24 20:18 JST: GLR GPU delegate fix build
+  (`build-gpu-delegate.log`, lint+test+assemble green,
+  GIT_COMMIT=278f6106e713 baked into BuildConfig; APK
+  154,876,416 B, sha256 64546377…b90d) in existing
+  `~/mimic-build` tree; source tarball refreshed
+  (`mimic-src.tgz`). No new directories/downloads/ports/services;
+  restore unchanged.
