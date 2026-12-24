@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import dev.cognitech.mimic.base.ClockDomain
 import dev.cognitech.mimic.base.SignalTiming
+import dev.cognitech.mimic.core.DebugLog
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -46,6 +47,7 @@ class MediaPipeFaceTracker(
         private set
 
     init {
+        val loadStartMs = SystemClock.elapsedRealtime()
         landmarker = if (useGpu) {
             createLandmarker(context, Delegate.GPU)?.also { delegateLabel = "gpu" }
                 ?: createLandmarker(context, Delegate.CPU)
@@ -53,6 +55,29 @@ class MediaPipeFaceTracker(
         } else {
             createLandmarker(context, Delegate.CPU)
         }
+        if (useGpu && delegateLabel != "gpu") {
+            DebugLog.record(
+                "delegate_fallback",
+                mapOf(
+                    "backend" to "MEDIAPIPE",
+                    "requested_delegate" to "GPU",
+                    "actual_delegate" to delegateLabel,
+                    "reason" to "mediapipe-gpu-init-failed",
+                ),
+            )
+        }
+        DebugLog.record(
+            "model_load",
+            mapOf(
+                "backend" to "MEDIAPIPE",
+                "model" to "face-landmarker",
+                "model_asset" to MODEL_ASSET,
+                "requested_delegate" to if (useGpu) "GPU" else "CPU",
+                "actual_delegate" to delegateLabel,
+                "success" to (landmarker != null),
+                "duration_ms" to SystemClock.elapsedRealtime() - loadStartMs,
+            ),
+        )
         if (landmarker == null) {
             onError("Face Landmarker failed to initialize (GPU and CPU).")
         }

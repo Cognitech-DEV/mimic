@@ -81,6 +81,7 @@ import dev.cognitech.mimic.ui.overlay.FaceOverlay
 import dev.cognitech.mimic.ui.overlay.Indigo
 import dev.cognitech.mimic.ui.overlay.OverlayMode
 import dev.cognitech.mimic.ui.overlay.Vermillion
+import java.util.UUID
 
 private enum class Tab(val label: String) {
     LIVE("Live"), BENCHMARK("Benchmark"), CALIBRATE("Calibrate"), SETTINGS("Settings"),
@@ -122,6 +123,62 @@ private fun ExportDebugLogButton() {
     }
 }
 
+private var lastRejectedCalibrationKey: String? = null
+
+/**
+ * Load the enrollment profile, logging `calibration_rejected` once
+ * per distinct stale/corrupt file (old MIMC format, truncation) so
+ * a silent population-baseline fallback is visible in the log.
+ * Only format metadata is logged, never baseline values.
+ */
+private fun loadCalibrationProfile(context: Context, source: String): CalibrationProfile {
+    val file = java.io.File(context.filesDir, "calibration.bin")
+    if (!file.exists()) return CalibrationProfile()
+    val bytes = runCatching { file.readBytes() }.getOrNull()
+    val profile = bytes?.let { CalibrationProfile.decode(it) }
+    if (profile != null) return profile
+    val key = "${file.length()}-${file.lastModified()}"
+    if (key != lastRejectedCalibrationKey) {
+        lastRejectedCalibrationKey = key
+        val magic = bytes?.take(4)?.map { it.toInt().toChar() }
+            ?.joinToString("")?.takeIf { m -> m.all { it.isLetterOrDigit() } }
+        DebugLog.record(
+            "calibration_rejected",
+            mapOf(
+                "source" to source,
+                "detected_format" to magic,
+                "expected_format" to CalibrationProfile.FORMAT_VERSION,
+                "file_bytes" to file.length(),
+                "file_modified_ms" to file.lastModified(),
+                "reason" to "unsupported_format_or_corrupt",
+            ),
+        )
+    }
+    return CalibrationProfile()
+}
+
+private fun logBackendSwitch(screen: String, from: FaceBackend, to: FaceBackend) {
+    DebugLog.record(
+        "backend_switch",
+        mapOf("screen" to screen, "from_backend" to from.name, "to_backend" to to.name),
+    )
+}
+
+private fun logDelegateChange(
+    screen: String,
+    from: AccelerationDelegate,
+    to: AccelerationDelegate,
+) {
+    DebugLog.record(
+        "delegate_change",
+        mapOf(
+            "screen" to screen,
+            "from_delegate" to from.name,
+            "to_delegate" to to.name,
+        ),
+    )
+}
+
 @Composable
 fun MimicApp() {
     MaterialTheme(
@@ -132,10 +189,9 @@ fun MimicApp() {
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             val context = LocalContext.current
-            LaunchedEffect(Unit) {
-                DebugLog.init(context)
-                DebugLog.record("app_start")
-            }
+            // app_start is recorded by MainActivity via
+            // DebugLog.init; this is a no-op safety init only.
+            LaunchedEffect(Unit) { DebugLog.init(context) }
             var hasPermission by remember {
                 mutableStateOf(
                     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -291,13 +347,7 @@ private fun LiveScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf(OverlayMode.LANDMARKS) }
     var menuOpen by remember { mutableStateOf(false) }
-    val calibration = remember {
-        runCatching {
-            CalibrationProfile.decode(
-                java.io.File(context.filesDir, "calibration.bin").readBytes(),
-            )
-        }.getOrNull() ?: CalibrationProfile()
-    }
+    val calibration = remember { loadCalibrationProfile(context, "live") }
     val engine = remember {
         val json = runCatching {
             context.assets.open("emotion_classifier.json").bufferedReader().readText()
@@ -306,9 +356,25 @@ private fun LiveScreen() {
             context.assets.open("gnm_emotion_classifier.json")
                 .bufferedReader().readText()
         }.getOrNull()
-        val phase2 = runCatching {
-            Phase2Models(context.assets.open("phase2_models.bin").readBytes())
+        val phase2Bytes = runCatching {
+            context.assets.open("phase2_models.bin").readBytes()
         }.getOrNull()
+        val phase2 = phase2Bytes?.let {
+            runCatching { Phase2Models(it) }.getOrNull()
+        }
+        DebugLog.record(
+            "model_load",
+            mapOf(
+                "backend" to "emotion",
+                "model" to "phase2_models",
+                "model_asset" to "phase2_models.bin",
+                "model_bytes" to phase2Bytes?.size,
+                "blendshape_classifier_present" to (json != null),
+                "gnm_classifier_present" to (gnmJson != null),
+                "calibration_enrolled" to calibration.enrolled,
+                "success" to (phase2 != null),
+            ),
+        )
         WindowedEmotionEngine(
             phase2 = phase2,
             calibration = calibration,
@@ -332,9 +398,23 @@ private fun LiveScreen() {
     val collector = remember(backend, delegate) {
         LiveSessionCollector(System.currentTimeMillis())
     }
+    val liveSessionId = remember(backend, delegate) { UUID.randomUUID().toString() }
+    val liveStartedAtMs = remember(backend, delegate) { System.currentTimeMillis() }
     val currentOverlay by rememberUpdatedState(overlay)
     DisposableEffect(source) {
         latest = null; emotion = null; error = null; engine.clearFace()
+        DebugLog.record(
+            "live_session_start",
+            mapOf(
+                "live_session_id" to liveSessionId,
+                "backend" to backend.name,
+                "requested_delegate" to delegate.name,
+                "actual_delegate" to source.delegateLabel,
+                "overlay_mode" to currentOverlay.name,
+                "calibration_enrolled" to calibration.enrolled,
+                "calibration_format" to CalibrationProfile.FORMAT_VERSION,
+            ),
+        )
         source.start { obs ->
             latest = obs
             engine.onFace(obs)
@@ -361,9 +441,28 @@ private fun LiveScreen() {
         }
         onDispose {
             source.stop(); source.close()
-            collector.summaryFields(System.currentTimeMillis())?.let { fields ->
-                DebugLog.record("live_session", fields)
-            }
+            val endedAtMs = System.currentTimeMillis()
+            val summary = collector.summaryFields(endedAtMs) ?: mapOf(
+                "started_at_ms" to liveStartedAtMs,
+                "duration_ms" to (endedAtMs - liveStartedAtMs).coerceAtLeast(0),
+                "backends" to listOf(backend.name),
+                "delegates" to listOf(source.delegateLabel),
+                "overlay_modes" to listOf(currentOverlay.name),
+                "frames" to 0,
+                "face_frames" to 0,
+            )
+            DebugLog.record(
+                "live_session_end",
+                summary + mapOf(
+                    "live_session_id" to liveSessionId,
+                    "backend" to backend.name,
+                    "requested_delegate" to delegate.name,
+                    "actual_delegate" to source.delegateLabel,
+                    "overlay_mode_final" to currentOverlay.name,
+                    "calibration_enrolled" to calibration.enrolled,
+                    "ended_reason" to "source_disposed",
+                ),
+            )
         }
     }
     val mic = remember { MicAudioSource() }
@@ -387,6 +486,7 @@ private fun LiveScreen() {
             latest?.let { FaceOverlay(it, overlay, Modifier.fillMaxSize()) }
             Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                 BackendSelector(backend) { b ->
+                    logBackendSwitch("live", backend, b)
                     backend = b; settings.faceBackend = b
                 }
             }
@@ -404,7 +504,20 @@ private fun LiveScreen() {
                                     color = if (mode == overlay) Vermillion else Indigo,
                                 )
                             },
-                            onClick = { overlay = mode; menuOpen = false },
+                            onClick = {
+                                if (mode != overlay) {
+                                    DebugLog.record(
+                                        "overlay_change",
+                                        mapOf(
+                                            "live_session_id" to liveSessionId,
+                                            "backend" to backend.name,
+                                            "from_overlay" to overlay.name,
+                                            "to_overlay" to mode.name,
+                                        ),
+                                    )
+                                }
+                                overlay = mode; menuOpen = false
+                            },
                         )
                     }
                 }
@@ -502,6 +615,18 @@ private fun LiveScreen() {
     }
 }
 
+/** Why the actual delegate differs from the request, if it does. */
+private fun fallbackReason(
+    requested: AccelerationDelegate,
+    actualLabel: String,
+): String? = when {
+    requested == AccelerationDelegate.GPU && actualLabel != "gpu" ->
+        actualLabel.removePrefix("cpu-xnnpack-").removePrefix("cpu-")
+    requested == AccelerationDelegate.NNAPI && actualLabel != "nnapi" ->
+        actualLabel.removePrefix("cpu-xnnpack-").removePrefix("cpu-")
+    else -> null
+}
+
 @Composable
 private fun BenchmarkScreen() {
     val context = LocalContext.current
@@ -513,6 +638,8 @@ private fun BenchmarkScreen() {
     var config by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var delegateStatus by remember { mutableStateOf("not started") }
+    var benchmarkId by remember { mutableStateOf<String?>(null) }
+    var benchmarkStartedAtMs by remember { mutableLongStateOf(0L) }
     var lastLogMs by remember { mutableLongStateOf(0L) }
     // Thermal-status series for the debug log (elapsedMs -> status).
     val thermalSamples = remember(running, delegate, backend) {
@@ -556,6 +683,24 @@ private fun BenchmarkScreen() {
             ).also { src -> ref = src; src.start { }; delegateStatus = src.delegateLabel }
         }
     }
+    LaunchedEffect(source) {
+        source?.let { src ->
+            DebugLog.record(
+                "benchmark_start",
+                mapOf(
+                    "benchmark_session_id" to benchmarkId,
+                    "backend" to backend.name,
+                    "requested_delegate" to delegate.name,
+                    "actual_delegate" to src.delegateLabel,
+                    "precision" to if (backend == FaceBackend.GNM_GLR) {
+                        GlrPrecision.FP16.name
+                    } else {
+                        "n/a"
+                    },
+                ),
+            )
+        }
+    }
     DisposableEffect(source) {
         onDispose {
             source?.let { src ->
@@ -570,22 +715,35 @@ private fun BenchmarkScreen() {
                             "MimicBenchmark",
                             "FINAL " + formatBenchmarkLogLine(configLabel(src.delegateLabel), snap),
                         )
-                        DebugLog.record(
-                            "benchmark_session",
-                            benchmarkEventFields(
-                                backend = backend.name,
-                                requestedDelegate = delegate.name,
-                                actualDelegate = src.delegateLabel,
-                                precision = if (backend == FaceBackend.GNM_GLR) {
-                                    GlrPrecision.FP16.name
-                                } else {
-                                    "n/a"
-                                },
-                                snapshot = snap,
-                                thermalSamples = thermalSamples.toList(),
-                            ),
-                        )
                     }
+                    // benchmark_end is recorded even for an empty
+                    // session so start/end always pair up.
+                    DebugLog.record(
+                        "benchmark_end",
+                        benchmarkEventFields(
+                            backend = backend.name,
+                            requestedDelegate = delegate.name,
+                            actualDelegate = src.delegateLabel,
+                            precision = if (backend == FaceBackend.GNM_GLR) {
+                                GlrPrecision.FP16.name
+                            } else {
+                                "n/a"
+                            },
+                            snapshot = snap,
+                            thermalSamples = thermalSamples.toList(),
+                        ) + mapOf(
+                            "benchmark_session_id" to benchmarkId,
+                            "started_at_ms" to benchmarkStartedAtMs,
+                            "wall_duration_ms" to
+                                (System.currentTimeMillis() - benchmarkStartedAtMs)
+                                    .coerceAtLeast(0),
+                            "success" to (snap.frames > 0),
+                            "fallback_reason" to fallbackReason(
+                                delegate, src.delegateLabel,
+                            ),
+                            "ended_reason" to "source_disposed",
+                        ),
+                    )
                 } catch (e: Exception) {
                     Log.w("MimicBenchmark", "final snapshot failed", e)
                 }
@@ -615,6 +773,7 @@ private fun BenchmarkScreen() {
             Text("Benchmark", style = MaterialTheme.typography.headlineSmall, color = Indigo)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BackendSelector(backend, enabled = !running) { b ->
+                    logBackendSwitch("benchmark", backend, b)
                     backend = b; settings.faceBackend = b
                     snapshot = null; error = null; delegateStatus = "not started"
                 }
@@ -630,6 +789,7 @@ private fun BenchmarkScreen() {
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DelegateSelector(delegate, enabled = !running) { d ->
+                    logDelegateChange("benchmark", delegate, d)
                     delegate = d; settings.accelerationDelegate = d
                     snapshot = null; error = null; delegateStatus = "not started"
                 }
@@ -668,7 +828,14 @@ private fun BenchmarkScreen() {
             )
             // Keep the final snapshot visible after Stop so the
             // sustained fps / verdict can be read; cleared on start.
-            Button(onClick = { if (!running) snapshot = null; running = !running }) {
+            Button(onClick = {
+                if (!running) {
+                    snapshot = null
+                    benchmarkId = UUID.randomUUID().toString()
+                    benchmarkStartedAtMs = System.currentTimeMillis()
+                }
+                running = !running
+            }) {
                 Text(if (running) "Stop session" else "Record session")
             }
             Spacer(Modifier.height(8.dp))
@@ -718,6 +885,14 @@ private fun CalibrateScreen() {
     var targetSec by remember { mutableStateOf(10) }
     var progress by remember { mutableStateOf(0f) }
     var status by remember { mutableStateOf<String?>(null) }
+    var calibrationId by remember { mutableStateOf<String?>(null) }
+    var calibrationStartedWallMs by remember { mutableLongStateOf(0L) }
+    val currentStartedAt by rememberUpdatedState(startedAt)
+    val currentBackend by rememberUpdatedState(backend)
+    val currentCalibrationId by rememberUpdatedState(calibrationId)
+    val currentCalibrationStartedWallMs by
+        rememberUpdatedState(calibrationStartedWallMs)
+    val currentTargetSec by rememberUpdatedState(targetSec)
     // Neutral enrollment samples (per-frame), split into 1 s
     // subwindows at save time for clip-level mean/std.
     val faceSamples = remember(backend) {
@@ -767,19 +942,69 @@ private fun CalibrateScreen() {
         if (granted) mic.start { frame ->
             if (startedAt > 0L) synchronized(audioSamples) { audioSamples += frame }
         }
-        onDispose { mic.close() }
+        onDispose {
+            mic.close()
+            if (currentStartedAt > 0L) {
+                DebugLog.record(
+                    "calibration_end",
+                    mapOf(
+                        "calibration_id" to currentCalibrationId,
+                        "backend" to currentBackend.name,
+                        "target_sec" to currentTargetSec,
+                        "duration_ms" to
+                            (System.currentTimeMillis() -
+                                currentCalibrationStartedWallMs).coerceAtLeast(0),
+                        "success" to false,
+                        "enrollment_version" to CalibrationProfile.FORMAT_VERSION,
+                        "failure_reason" to "abandoned_screen_left",
+                    ),
+                )
+            }
+        }
+    }
+    fun startCalibration(sec: Int) {
+        targetSec = sec; progress = 0f
+        synchronized(faceSamples) { faceSamples.clear() }
+        synchronized(audioSamples) { audioSamples.clear() }
+        calibrationId = UUID.randomUUID().toString()
+        calibrationStartedWallMs = System.currentTimeMillis()
+        startedAt = android.os.SystemClock.uptimeMillis()
+        val existingFile = java.io.File(context.filesDir, "calibration.bin")
+        DebugLog.record(
+            "calibration_start",
+            mapOf(
+                "calibration_id" to calibrationId,
+                "backend" to backend.name,
+                "target_sec" to sec,
+                "enrollment_version" to CalibrationProfile.FORMAT_VERSION,
+                "existing_calibration_present" to existingFile.exists(),
+                "existing_calibration_modified_ms" to
+                    if (existingFile.exists()) existingFile.lastModified() else null,
+            ),
+        )
     }
     fun finishEnrollment() {
         val models = phase2
         if (models == null) {
             status = "phase2 model asset missing"
+            DebugLog.record(
+                "calibration_end",
+                mapOf(
+                    "calibration_id" to calibrationId,
+                    "backend" to backend.name,
+                    "target_sec" to targetSec,
+                    "duration_ms" to
+                        (System.currentTimeMillis() - calibrationStartedWallMs)
+                            .coerceAtLeast(0),
+                    "success" to false,
+                    "enrollment_version" to CalibrationProfile.FORMAT_VERSION,
+                    "failure_reason" to "phase2_model_missing",
+                ),
+            )
+            startedAt = 0L
             return
         }
-        val existing = runCatching {
-            CalibrationProfile.decode(
-                java.io.File(context.filesDir, "calibration.bin").readBytes(),
-            )
-        }.getOrNull() ?: CalibrationProfile()
+        val existing = loadCalibrationProfile(context, "calibrate")
         // 1 s subwindow clip-level features -> neutral mean/std.
         fun subwindowFeatures(
             samples: List<Pair<Long, DoubleArray>>, peakAbs: Boolean,
@@ -852,7 +1077,7 @@ private fun CalibrateScreen() {
                 audioNeutralStd = stdOf(audioRows, 33),
             )
         }
-        runCatching {
+        val saveResult = runCatching {
             java.io.File(context.filesDir, "calibration.bin")
                 .writeBytes(profile.encode())
             status = "Saved neutral calibration " +
@@ -864,7 +1089,26 @@ private fun CalibrateScreen() {
                 } else {
                     ""
                 }
-        }.onFailure { status = "save failed: ${it.message}" }
+        }
+        saveResult.onFailure { status = "save failed: ${it.message}" }
+        DebugLog.record(
+            "calibration_end",
+            mapOf(
+                "calibration_id" to calibrationId,
+                "backend" to backend.name,
+                "target_sec" to targetSec,
+                "duration_ms" to
+                    (System.currentTimeMillis() - calibrationStartedWallMs)
+                        .coerceAtLeast(0),
+                "success" to saveResult.isSuccess,
+                "enrollment_version" to CalibrationProfile.FORMAT_VERSION,
+                "face_subwindows" to faceRows.size,
+                "audio_segments" to audioRows.size,
+                "face_saved" to faceRows.isNotEmpty(),
+                "audio_saved" to audioRows.isNotEmpty(),
+                "failure_reason" to saveResult.exceptionOrNull()?.message,
+            ),
+        )
         startedAt = 0L
     }
     Column(Modifier.fillMaxSize()) {
@@ -877,6 +1121,25 @@ private fun CalibrateScreen() {
             }
             Box(Modifier.align(Alignment.TopStart).padding(10.dp)) {
                 BackendSelector(backend) { b ->
+                    if (startedAt > 0L) {
+                        DebugLog.record(
+                            "calibration_end",
+                            mapOf(
+                                "calibration_id" to calibrationId,
+                                "backend" to backend.name,
+                                "target_sec" to targetSec,
+                                "duration_ms" to
+                                    (System.currentTimeMillis() -
+                                        calibrationStartedWallMs).coerceAtLeast(0),
+                                "success" to false,
+                                "enrollment_version" to
+                                    CalibrationProfile.FORMAT_VERSION,
+                                "failure_reason" to "abandoned_backend_switch",
+                            ),
+                        )
+                        startedAt = 0L; progress = 0f
+                    }
+                    logBackendSwitch("calibrate", backend, b)
                     backend = b; settings.faceBackend = b
                 }
             }
@@ -906,19 +1169,13 @@ private fun CalibrateScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Row {
-                Button(onClick = {
-                    targetSec = 10; progress = 0f
-                    synchronized(faceSamples) { faceSamples.clear() }
-                    synchronized(audioSamples) { audioSamples.clear() }
-                    startedAt = android.os.SystemClock.uptimeMillis()
-                }) { Text("Quick 10s") }
+                Button(onClick = { startCalibration(10) }) {
+                    Text("Quick 10s")
+                }
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = {
-                    targetSec = 60; progress = 0f
-                    synchronized(faceSamples) { faceSamples.clear() }
-                    synchronized(audioSamples) { audioSamples.clear() }
-                    startedAt = android.os.SystemClock.uptimeMillis()
-                }) { Text("Full 60s") }
+                Button(onClick = { startCalibration(60) }) {
+                    Text("Full 60s")
+                }
             }
             if (progress >= 1f && startedAt > 0L) {
                 Spacer(Modifier.height(10.dp))
@@ -946,7 +1203,10 @@ private fun SettingsScreen() {
         Text("Settings", style = MaterialTheme.typography.headlineSmall, color = Indigo)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Face backend", Modifier.weight(1f))
-            BackendSelector(backend) { b -> backend = b; settings.faceBackend = b }
+            BackendSelector(backend) { b ->
+                logBackendSwitch("settings", backend, b)
+                backend = b; settings.faceBackend = b
+            }
         }
         Text(
             "MediaPipe (478 landmarks + blendshapes) is the default main " +
@@ -957,6 +1217,7 @@ private fun SettingsScreen() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Acceleration delegate", Modifier.weight(1f))
             DelegateSelector(delegate) { d ->
+                logDelegateChange("settings", delegate, d)
                 delegate = d; settings.accelerationDelegate = d
             }
         }

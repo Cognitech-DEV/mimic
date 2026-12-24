@@ -623,3 +623,16 @@ live estimator), population 63.1 / 66.3, NEUTRAL recall
 87.9 / 68.2. Dev (1065-1080) chose dual over mixed-calibration
 (78.9/65.1 vs 77.6/64.1 GNM fused). Live on-device accuracy
 still unmeasured; acted-corpus protocol simulation only.
+
+## 2026-12-24 — Debug log lifecycle (schema v2)
+
+Kiji: the v1 log mixed old sessions under an unchanging version
+number; which build / when calibration / session boundaries were
+unanswerable. Decision: full lifecycle events (app, calibration,
+Live, benchmark start/end pairs; backend/delegate switch, fallback,
+model_load, overlay_change, calibration_rejected, log_cleared,
+export_header with coverage), every event stamped with monotonic
+seq + session_id + build identity (git commit + build time baked in
+via BuildConfig; versionCode monotonic by default). Privacy contract
+unchanged: measurements/aggregates only, no frames/audio/landmarks/
+calibration values/identity. Schema: docs/debug-log.md.

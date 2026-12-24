@@ -7,6 +7,10 @@ import dev.cognitech.mimic.core.LiveSessionCollector
 import dev.cognitech.mimic.core.benchmarkEventFields
 import dev.cognitech.mimic.core.encodeJsonLine
 import dev.cognitech.mimic.core.encodeJsonValue
+import dev.cognitech.mimic.core.logCoverage
+import dev.cognitech.mimic.core.parseJsonLongField
+import dev.cognitech.mimic.core.parseJsonStringField
+import dev.cognitech.mimic.core.previousSessionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,8 +28,14 @@ class DebugLogTest {
             "{\"a\":[1,\"x\",true,null]}",
             encodeJsonValue(mapOf("a" to listOf(1, "x", true, null))),
         )
-        val line = encodeJsonLine("benchmark_session", 1_700_000_000_000L, mapOf("frames" to 10))
-        assertTrue(line.startsWith("{\"type\":\"benchmark_session\",\"ts_ms\":1700000000000,"))
+        val line = encodeJsonLine(
+            "benchmark_end", 1_700_000_000_000L,
+            mapOf("frames" to 10), seq = 7L, sessionId = "sess-1",
+        )
+        assertTrue(line.startsWith("{\"type\":\"benchmark_end\",\"seq\":7,"))
+        assertTrue(line.contains("\"session_id\":\"sess-1\""))
+        assertTrue(line.contains("\"build_id\":"))
+        assertTrue(line.contains("\"app_version_code\":"))
         assertTrue(line.contains("\"frames\":10"))
         assertTrue(!line.contains("\n"))
     }
@@ -95,5 +105,44 @@ class DebugLogTest {
         assertEquals(30, sync["sample_count"])
         assertEquals(0L, sync["dropped_estimate"])
         assertEquals(15.0, sync["mean_latency_ms"] as Double, 0.01)
+    }
+
+    @Test
+    fun lifecycleCoverageAndPreviousSession() {
+        // A full lifecycle: app, calibration, live, benchmark,
+        // export — every line stamped seq/session/build.
+        val types = listOf(
+            "app_start", "calibration_start", "calibration_end",
+            "live_session_start", "overlay_change", "live_session_end",
+            "benchmark_start", "benchmark_end", "app_end",
+        )
+        val lines = types.mapIndexed { i, type ->
+            encodeJsonLine(
+                type, 1_700_000_000_000L + i * 1_000L,
+                mapOf("backend" to "GNM_GLR"),
+                seq = (i + 1).toLong(), sessionId = "sess-1",
+            )
+        }
+        // seq strictly monotonic, one session, build on every line.
+        val seqs = lines.map { parseJsonLongField(it, "seq")!! }
+        assertEquals(seqs.sorted(), seqs)
+        assertEquals(seqs.distinct().size, seqs.size)
+        assertTrue(lines.all { parseJsonStringField(it, "session_id") == "sess-1" })
+        assertTrue(lines.all { parseJsonStringField(it, "build_id") != null })
+        val coverage = logCoverage(lines)
+        assertEquals(types.size, coverage["event_count"])
+        assertEquals(1L, coverage["first_seq"])
+        assertEquals(types.size.toLong(), coverage["last_seq"])
+        assertEquals(listOf("sess-1"), coverage["session_ids"])
+        @Suppress("UNCHECKED_CAST")
+        val typeCounts = coverage["type_counts"] as Map<String, Int>
+        assertEquals(1, typeCounts["calibration_end"])
+        // Closed previous session vs killed process (no app_end).
+        assertEquals("sess-1" to true, previousSessionState(lines))
+        assertEquals(
+            "sess-1" to false,
+            previousSessionState(lines.dropLast(1)),
+        )
+        assertEquals(null to null, previousSessionState(emptyList()))
     }
 }

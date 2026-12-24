@@ -277,7 +277,7 @@ data class CalibrationProfile(
         var size = 4 + 1
         for (f in fields) size += 4 + (f?.size ?: 0) * 4
         val buf = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
-        buf.put("MIMD".toByteArray())
+        buf.put(FORMAT_VERSION.toByteArray())
         buf.put(if (enrolled) 1 else 0)
         for (f in fields) {
             buf.putInt(f?.size ?: -1)
@@ -287,13 +287,16 @@ data class CalibrationProfile(
     }
 
     companion object {
+        /** Enrollment file format; MIMC (1 s subwindow) is rejected. */
+        const val FORMAT_VERSION = "MIMD"
+
         fun decode(bytes: ByteArray): CalibrationProfile? = runCatching {
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             val magic = ByteArray(4).also { buf.get(it) }
             // MIMD: audio enrollment stats use the live segment
             // protocol; MIMC (1 s subwindow) profiles are rejected so
             // stale stats never feed the v2 models.
-            require(String(magic) == "MIMD")
+            require(String(magic) == FORMAT_VERSION)
             val enrolled = buf.get().toInt() != 0
             fun field(): FloatArray? {
                 val n = buf.int

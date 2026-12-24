@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import dev.cognitech.mimic.core.AccelerationDelegate
+import dev.cognitech.mimic.core.DebugLog
 import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.solver.GlrExpressionSolver
 import dev.cognitech.mimic.tracking.FaceObservation
@@ -76,6 +77,8 @@ class GnmGlrFaceSource(
     override fun start(listener: (FaceObservation) -> Unit) {
         this.listener = listener
         if (interpreter != null) return
+        val loadStartMs = SystemClock.elapsedRealtime()
+        var loadedAsset: String? = null
         try {
             if (solver == null) {
                 solver = runCatching {
@@ -86,7 +89,9 @@ class GnmGlrFaceSource(
                     .getOrNull()
             }
             val asset = "glr_${precision.name.lowercase()}.tflite"
-            val model = loadAsset(asset) ?: loadAsset("glr_fp32.tflite")
+            val model = loadAsset(asset)?.also { loadedAsset = asset }
+                ?: loadAsset("glr_fp32.tflite")
+                    ?.also { loadedAsset = "glr_fp32.tflite" }
                 ?: error("GLR model asset missing")
             // E4: XNNPACK delegate on the CPU path (GPU toggle off is
             // the development default); measured on host in
@@ -95,6 +100,15 @@ class GnmGlrFaceSource(
             fun fallback(reason: String) {
                 interpreter = Interpreter(model, cpuOptions())
                 delegateLabel = "cpu-xnnpack-$reason"
+                DebugLog.record(
+                    "delegate_fallback",
+                    mapOf(
+                        "backend" to "GNM_GLR",
+                        "requested_delegate" to delegate.name,
+                        "actual_delegate" to delegateLabel,
+                        "reason" to reason,
+                    ),
+                )
             }
             when (delegate) {
                 AccelerationDelegate.CPU_XNNPACK ->
@@ -131,7 +145,39 @@ class GnmGlrFaceSource(
                     fallback("nnapi-init-failed: ${e.message}")
                 }
             }
+            DebugLog.record(
+                "model_load",
+                mapOf(
+                    "backend" to "GNM_GLR",
+                    "model" to "glr-edge-xxs",
+                    "model_asset" to loadedAsset,
+                    "precision_requested" to precision.name,
+                    "precision_fallback" to
+                        (loadedAsset != null &&
+                            loadedAsset != "glr_${precision.name.lowercase()}.tflite"),
+                    "solver_loaded" to (solver != null),
+                    "requested_delegate" to delegate.name,
+                    "actual_delegate" to delegateLabel,
+                    "success" to true,
+                    "duration_ms" to SystemClock.elapsedRealtime() - loadStartMs,
+                ),
+            )
         } catch (e: Exception) {
+            DebugLog.record(
+                "model_load",
+                mapOf(
+                    "backend" to "GNM_GLR",
+                    "model" to "glr-edge-xxs",
+                    "model_asset" to loadedAsset,
+                    "precision_requested" to precision.name,
+                    "solver_loaded" to (solver != null),
+                    "requested_delegate" to delegate.name,
+                    "actual_delegate" to delegateLabel,
+                    "success" to false,
+                    "error" to e.message,
+                    "duration_ms" to SystemClock.elapsedRealtime() - loadStartMs,
+                ),
+            )
             onError("GLR init failed: ${e.message}")
         }
     }

@@ -2,6 +2,8 @@ package dev.cognitech.mimic.core
 
 import android.content.Context
 import android.os.Build
+import dev.cognitech.mimic.BuildConfig
+import java.util.UUID
 import dev.cognitech.mimic.base.SignalTiming
 import dev.cognitech.mimic.base.syncHealth
 import java.io.File
@@ -14,62 +16,171 @@ import java.util.Locale
  * 2026-12-24): structured JSONL events the user exports as a single
  * file and sends back for analysis.
  *
+ * Lifecycle schema v2 (Kiji, 2026-12-24): every event carries a
+ * monotonically increasing `seq`, the process `session_id`, and the
+ * build identity (`build_id` = git commit + build time, version
+ * name/code), so an exported file — or any fragment of it — answers
+ * which build produced it. Start/end pairs bracket every session:
+ * app_start/app_end, calibration_start/calibration_end,
+ * live_session_start/live_session_end,
+ * benchmark_start/benchmark_end, plus backend_switch,
+ * delegate_change, delegate_fallback, model_load, overlay_change,
+ * calibration_rejected, log_cleared and the export_header written
+ * at export time (coverage range + event/type counts). A missing
+ * app_end before the next app_start means the previous process was
+ * killed; app_start reports that as previous_session_closed=false.
+ *
  * Privacy contract: events contain measurements and aggregates only
  * (fps/latency/thermal series, backend/delegate labels, emotion
  * probability aggregates, sync quality, device model). Camera frames,
- * audio, landmarks, and identity information are never recorded.
- * Nothing leaves the device until the user taps Export and picks a
- * destination in the share sheet.
+ * audio, landmarks, calibration baseline values, and identity
+ * information are never recorded. Nothing leaves the device until
+ * the user taps Export and picks a destination in the share sheet.
  *
  * Storage: append-only file in app-private storage, size-capped;
  * export writes header + events to one shareable file in cache.
  */
 object DebugLog {
+    const val SCHEMA_VERSION = 2
     private const val FILE_NAME = "mimic-debug-log.jsonl"
     private const val MAX_BYTES = 2L * 1024 * 1024
     private const val MAX_MEMORY_LINES = 2000
+    private val RESERVED_KEYS = setOf(
+        "type", "seq", "session_id", "ts_ms", "iso", "schema_version",
+        "build_id", "build_git_commit", "build_time_ms",
+        "app_version_name", "app_version_code",
+    )
 
     private val memoryLines = ArrayDeque<String>()
     private var logFile: File? = null
+    private var nextSeq = 1L
+    private var sessionId: String = UUID.randomUUID().toString()
+    private var appStartedAtMs: Long? = null
+    private var appEnded = true
 
+    /**
+     * First call per app session records `app_start` (build identity,
+     * device, calibration-file status, previous-session closure).
+     * Repeat calls while the session is live are no-ops, so safety
+     * init from UI/export paths never duplicates the event.
+     */
     @Synchronized
-    fun init(context: Context) {
+    fun init(context: Context, restored: Boolean = false) {
         if (logFile == null) {
             logFile = File(context.filesDir, FILE_NAME)
+            // Reload stored lines so seq/coverage survive process
+            // death; keep any pre-init in-memory lines not on disk.
+            val stored = runCatching {
+                logFile!!.takeIf { it.exists() }?.readLines()
+                    ?.filter { it.isNotBlank() } ?: emptyList()
+            }.getOrDefault(emptyList())
+            val storedSeqs = stored.mapNotNull { parseJsonLongField(it, "seq") }.toSet()
+            val preInit = memoryLines.filter {
+                parseJsonLongField(it, "seq") !in storedSeqs
+            }
+            memoryLines.clear()
+            (stored + preInit).takeLast(MAX_MEMORY_LINES)
+                .forEach { memoryLines.addLast(it) }
+            nextSeq = maxOf(
+                nextSeq,
+                (memoryLines.mapNotNull { parseJsonLongField(it, "seq") }
+                    .maxOrNull() ?: 0L) + 1,
+            )
         }
+        if (appStartedAtMs != null && !appEnded) return
+        if (appEnded && appStartedAtMs != null) {
+            // New app session in the same process (activity finished
+            // and relaunched): fresh session_id, seq keeps rising.
+            sessionId = UUID.randomUUID().toString()
+        }
+        val previous = previousSessionState(memoryLines.toList())
+        appStartedAtMs = System.currentTimeMillis()
+        appEnded = false
+        record(
+            "app_start",
+            deviceAndAppFields(context) + calibrationStatusFields(context) + mapOf(
+                "restored" to restored,
+                "previous_session_id" to previous.first,
+                "previous_session_closed" to previous.second,
+            ),
+        )
     }
 
-    /** Append one event. Field values: String/Number/Boolean/List/Map/null. */
+    /** Record `app_end` once per app session (activity finishing). */
     @Synchronized
-    fun record(type: String, fields: Map<String, Any?> = emptyMap()) {
-        val line = encodeJsonLine(type, System.currentTimeMillis(), fields)
+    fun appEnd(reason: String) {
+        val started = appStartedAtMs ?: return
+        if (appEnded) return
+        appEnded = true
+        record(
+            "app_end",
+            mapOf(
+                "reason" to reason,
+                "duration_ms" to (System.currentTimeMillis() - started)
+                    .coerceAtLeast(0),
+            ),
+        )
+    }
+
+    /**
+     * Append one event; returns the encoded line. Field values:
+     * String/Number/Boolean/List/Map/null. Reserved identity keys
+     * (seq/session/build/...) are stamped here and cannot be
+     * overridden by callers.
+     */
+    @Synchronized
+    fun record(type: String, fields: Map<String, Any?> = emptyMap()): String {
+        val safe = fields.filterKeys { it !in RESERVED_KEYS }
+        val line = encodeJsonLine(
+            type = type,
+            tsMs = System.currentTimeMillis(),
+            fields = safe,
+            seq = nextSeq++,
+            sessionId = sessionId,
+        )
         memoryLines.addLast(line)
         while (memoryLines.size > MAX_MEMORY_LINES) memoryLines.removeFirst()
-        val file = logFile ?: return
-        runCatching {
-            if (file.exists() && file.length() > MAX_BYTES) {
-                // Rotate: keep the newest half of the in-memory lines.
-                val keep = memoryLines.drop(memoryLines.size / 2)
-                file.writeText(keep.joinToString("\n", postfix = "\n"))
-            } else {
-                file.appendText(line + "\n")
+        val file = logFile
+        if (file != null) {
+            runCatching {
+                if (file.exists() && file.length() > MAX_BYTES) {
+                    // Rotate: keep the newest half of the in-memory
+                    // lines (seq/session stamps ride along).
+                    val keep = memoryLines.drop(memoryLines.size / 2)
+                    file.writeText(keep.joinToString("\n", postfix = "\n"))
+                } else {
+                    file.appendText(line + "\n")
+                }
             }
         }
+        return line
     }
 
     @Synchronized
     fun lineCount(): Int = memoryLines.size
 
+    /** Clear stored events; the clear itself is logged (seq rises). */
     @Synchronized
     fun clear() {
+        val coverage = logCoverage(memoryLines.toList())
         memoryLines.clear()
         runCatching { logFile?.delete() }
+        record(
+            "log_cleared",
+            mapOf(
+                "cleared_event_count" to coverage["event_count"],
+                "cleared_first_ts_ms" to coverage["first_ts_ms"],
+                "cleared_last_ts_ms" to coverage["last_ts_ms"],
+            ),
+        )
     }
 
     /**
-     * Write the single export file: an `export_header` line (device,
-     * app version, privacy note) followed by every stored event
-     * (file contents if present, else in-memory lines).
+     * Write the single export file. The first line is the
+     * `export_header` event itself (also appended to the stored
+     * log): device/build identity plus coverage of everything that
+     * follows — event count, first/last seq and timestamps, session
+     * ids, per-type counts — then every stored event in seq order.
      */
     @Synchronized
     fun exportFile(context: Context): File {
@@ -80,19 +191,20 @@ object DebugLog {
         val stored = logFile?.takeIf { it.exists() && it.length() > 0 }
             ?.readLines()?.filter { it.isNotBlank() }
             ?: memoryLines.toList()
-        out.bufferedWriter().use { writer ->
-            writer.write(
-                encodeJsonLine(
-                    "export_header",
-                    System.currentTimeMillis(),
-                    deviceAndAppFields(context) + mapOf(
-                        "event_count" to stored.size,
-                        "privacy" to "measurements and aggregates only; " +
-                            "no camera frames, no audio, no landmarks, " +
-                            "no identity information",
-                    ),
+        val coverage = logCoverage(stored)
+        val header = record(
+            "export_header",
+            deviceAndAppFields(context) + calibrationStatusFields(context) +
+                coverage + mapOf(
+                    "export_file_name" to out.name,
+                    "event_count_including_export" to stored.size + 1,
+                    "privacy" to "measurements and aggregates only; " +
+                        "no camera frames, no audio, no landmarks, " +
+                        "no calibration values, no identity information",
                 ),
-            )
+        )
+        out.bufferedWriter().use { writer ->
+            writer.write(header)
             writer.newLine()
             stored.forEach { writer.write(it); writer.newLine() }
         }
@@ -113,21 +225,136 @@ object DebugLog {
             "android_release" to Build.VERSION.RELEASE,
             "android_sdk" to Build.VERSION.SDK_INT,
             "supported_abis" to Build.SUPPORTED_ABIS.toList(),
-            "app_version_name" to pkg?.versionName,
-            "app_version_code" to pkg?.let {
-                if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong()
-            },
+            "package_name" to context.packageName,
+            "app_version_name" to (pkg?.versionName ?: BuildConfig.VERSION_NAME),
+            "app_version_code" to (pkg?.let {
+                if (Build.VERSION.SDK_INT >= 28) it.longVersionCode
+                else @Suppress("DEPRECATION") it.versionCode.toLong()
+            } ?: BuildConfig.VERSION_CODE.toLong()),
+            "build_id" to BuildConfig.BUILD_ID,
+            "build_git_commit" to BuildConfig.BUILD_GIT_COMMIT,
+            "build_time_ms" to BuildConfig.BUILD_TIME_MS,
+            "build_type" to BuildConfig.BUILD_TYPE,
+        )
+    }
+
+    /**
+     * Calibration-file status from magic + enrolled byte + mtime
+     * only — never baseline values. Answers "is there an enrollment,
+     * which format, and when was it saved" at app_start/export.
+     */
+    private fun calibrationStatusFields(context: Context): Map<String, Any?> {
+        val file = File(context.filesDir, "calibration.bin")
+        if (!file.exists()) {
+            return linkedMapOf(
+                "calibration_present" to false,
+                "calibration_enrolled" to false,
+                "calibration_format" to null,
+                "calibration_file_modified_ms" to null,
+            )
+        }
+        val head = runCatching {
+            file.inputStream().use { input ->
+                val buf = ByteArray(5)
+                var read = 0
+                while (read < buf.size) {
+                    val n = input.read(buf, read, buf.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                buf.copyOf(read)
+            }
+        }.getOrDefault(ByteArray(0))
+        val magic = head.take(4).map { it.toInt().toChar() }
+            .joinToString("").takeIf { m -> m.all { it.isLetterOrDigit() } }
+        return linkedMapOf(
+            "calibration_present" to true,
+            "calibration_enrolled" to (head.getOrNull(4)?.toInt() != 0 &&
+                head.size >= 5),
+            "calibration_format" to magic,
+            "calibration_file_bytes" to file.length(),
+            "calibration_file_modified_ms" to file.lastModified(),
         )
     }
 }
 
-/** One JSONL line: {"type":...,"ts_ms":...,"iso":..., ...fields}. Pure. */
-fun encodeJsonLine(type: String, tsMs: Long, fields: Map<String, Any?>): String {
+/**
+ * One JSONL line with lifecycle identity stamps: type, seq,
+ * session_id, ts_ms, iso, schema/build identity, then fields. Pure.
+ */
+fun encodeJsonLine(
+    type: String,
+    tsMs: Long,
+    fields: Map<String, Any?>,
+    seq: Long = 0L,
+    sessionId: String = "unknown",
+): String {
     val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
         .format(Date(tsMs))
-    val all = linkedMapOf<String, Any?>("type" to type, "ts_ms" to tsMs, "iso" to iso)
+    val all = linkedMapOf<String, Any?>(
+        "type" to type,
+        "seq" to seq,
+        "session_id" to sessionId,
+        "ts_ms" to tsMs,
+        "iso" to iso,
+        "schema_version" to DebugLog.SCHEMA_VERSION,
+        "build_id" to BuildConfig.BUILD_ID,
+        "build_git_commit" to BuildConfig.BUILD_GIT_COMMIT,
+        "build_time_ms" to BuildConfig.BUILD_TIME_MS,
+        "app_version_name" to BuildConfig.VERSION_NAME,
+        "app_version_code" to BuildConfig.VERSION_CODE,
+    )
     all.putAll(fields)
     return encodeJsonValue(all)
+}
+
+/** Extract a top-level integer field from an encoded line. Pure. */
+fun parseJsonLongField(line: String, key: String): Long? =
+    Regex("\"" + Regex.escape(key) + "\":(-?\\d+)")
+        .find(line)?.groupValues?.get(1)?.toLongOrNull()
+
+/** Extract a top-level string field from an encoded line. Pure. */
+fun parseJsonStringField(line: String, key: String): String? =
+    Regex("\"" + Regex.escape(key) + "\":\"((?:[^\"\\\\]|\\\\.)*)\"")
+        .find(line)?.groupValues?.get(1)
+
+/**
+ * Coverage summary over stored lines: counts, seq/time range,
+ * session ids, per-type counts. Pure; used by export + clear.
+ */
+fun logCoverage(lines: List<String>): Map<String, Any?> {
+    val seqs = lines.mapNotNull { parseJsonLongField(it, "seq") }
+    val times = lines.mapNotNull { parseJsonLongField(it, "ts_ms") }
+    val sessions = lines.mapNotNull { parseJsonStringField(it, "session_id") }
+        .distinct()
+    val typeCounts = lines.mapNotNull { parseJsonStringField(it, "type") }
+        .groupingBy { it }.eachCount()
+    return linkedMapOf(
+        "event_count" to lines.size,
+        "first_seq" to seqs.minOrNull(),
+        "last_seq" to seqs.maxOrNull(),
+        "first_ts_ms" to times.minOrNull(),
+        "last_ts_ms" to times.maxOrNull(),
+        "session_ids" to sessions,
+        "type_counts" to typeCounts,
+    )
+}
+
+/**
+ * (previous session_id, closed?) from stored lines: the last
+ * app_start's session and whether an app_end followed it. Pure.
+ */
+fun previousSessionState(lines: List<String>): Pair<String?, Boolean?> {
+    val startIdx = lines.indexOfLast {
+        parseJsonStringField(it, "type") == "app_start"
+    }
+    if (startIdx < 0) return null to null
+    val prevSession = parseJsonStringField(lines[startIdx], "session_id")
+    val closed = lines.drop(startIdx + 1).any {
+        parseJsonStringField(it, "type") == "app_end" &&
+            parseJsonStringField(it, "session_id") == prevSession
+    }
+    return prevSession to closed
 }
 
 /** Minimal JSON encoder for the value shapes DebugLog records. Pure. */

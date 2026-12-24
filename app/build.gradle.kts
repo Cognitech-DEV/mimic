@@ -12,12 +12,35 @@ android {
     namespace = "dev.cognitech.mimic"
     compileSdk = 35
 
+    // Build identity baked into every debug-log event (Kiji,
+    // 2026-12-24): version alone never changed between sideloaded
+    // builds, so logs could not say which build produced them.
+    // GIT_COMMIT / BUILD_TIME_MS env overrides win (pop-os builds
+    // sync a source tarball without .git); otherwise git is asked.
+    val buildTimeMs = System.getenv("BUILD_TIME_MS")?.toLongOrNull()
+        ?: System.currentTimeMillis()
+    val gitCommit = System.getenv("GIT_COMMIT")?.takeIf { it.isNotBlank() }
+        ?: runCatching {
+            val proc = ProcessBuilder("git", "rev-parse", "--short=12", "HEAD")
+                .directory(rootProject.projectDir).redirectErrorStream(true).start()
+            proc.inputStream.bufferedReader().readText().trim()
+                .takeIf { proc.waitFor() == 0 && it.isNotBlank() }
+        }.getOrNull() ?: "unknown"
+    val buildId = "$gitCommit-$buildTimeMs"
+
     defaultConfig {
         applicationId = "dev.cognitech.mimic"
         minSdk = 28
         targetSdk = 35
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
+        // Monotonic by default (minutes since 2024-01-01) so every
+        // sideloaded build is distinguishable and installable over
+        // the previous one; VERSION_CODE env still overrides.
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull()
+            ?: ((buildTimeMs / 60_000L) - 28_401_120L).toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.2.0+$gitCommit"
+        buildConfigField("String", "BUILD_ID", "\"$buildId\"")
+        buildConfigField("String", "BUILD_GIT_COMMIT", "\"$gitCommit\"")
+        buildConfigField("long", "BUILD_TIME_MS", "${buildTimeMs}L")
     }
 
     signingConfigs {
@@ -57,6 +80,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {
