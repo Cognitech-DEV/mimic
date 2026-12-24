@@ -10,14 +10,25 @@ import kotlin.math.sqrt
  * Emotion app on the perception base (v0.4 wiring).
  *
  * Asynchronous dual windows per the window/fusion experiments
- * (docs/engineering-plan.md): face trailing 3 s, audio last 4 s of
- * voiced frames, decision stride 250 ms, late fusion via
- * [WeightedEmotionFusion]. Cold start is progressive: short windows
- * produce estimates immediately, confidence scales with window fill.
- * Classifiers are the phase-2 pair-1 main config when the asset is
- * present (Phase2Models: GNM/blendshape HGB + audio logreg, CREMA-D
- * only, neutral calibration, fusion w=0.5); the phase-1 learned /
- * rule-based estimators remain as fallback if the asset is missing.
+ * (docs/engineering-plan.md): face trailing 3 s, decision stride
+ * 250 ms, late fusion via [WeightedEmotionFusion]. Cold start is
+ * progressive: short windows produce estimates immediately,
+ * confidence scales with window fill. Classifiers are the phase-2
+ * main config when the asset is present (Phase2Models:
+ * GNM/blendshape HGB + audio logreg, CREMA-D only, dual
+ * enrolled/population calibration, fusion w=0.5); the phase-1
+ * learned / rule-based estimators remain as fallback if the asset
+ * is missing.
+ *
+ * Live audio protocol (live-bias fix, results/live-bias/): the audio
+ * estimate uses the trailing [audioSegmentMs] span ending at the
+ * last voiced frame, and only when speech is recent and sufficient
+ * (see [audioSegment]); otherwise there is no audio estimate and
+ * fusion is face-only. Blind trailing-window audio (silence scored
+ * as an emotion at fusion weight 0.5) was the main live bias.
+ * Face window is trailing 3 s at native frame rate: measured
+ * 30 fps peak inflation is +3.5% and accuracy-neutral on acted
+ * clips (results/live-bias/), so no thinning.
  */
 class WindowedEmotionEngine(
     private val faceEstimator: EmotionEstimator = RuleBasedEmotionEstimator(smoothing = 0f),
@@ -26,10 +37,14 @@ class WindowedEmotionEngine(
     private val calibration: CalibrationProfile = CalibrationProfile(),
     private val fusion: WeightedEmotionFusion = WeightedEmotionFusion(),
     private val faceWindowMs: Long = 3000,
-    private val audioVoicedWindowMs: Long = 4000,
+    private val audioSegmentMs: Long = 2500,
 ) {
+    /** Whether the last estimate fused audio (UI modality label). */
+    var lastAudioUsed: Boolean = false
+        private set
+
     private val faceBuf = TimelineBuffer<FaceObservation>(faceWindowMs) { it.timestampMs }
-    // Keep 30 s of audio so 4 s of voiced frames can accumulate over pauses.
+    // Keep 30 s of audio; segment selection scans for last voiced.
     private val audioBuf = TimelineBuffer<AudioFrame>(30_000) { it.timestampMs }
 
     fun onFace(observation: FaceObservation) = faceBuf.add(observation)
@@ -45,19 +60,19 @@ class WindowedEmotionEngine(
         val faceReliability = if (faceObs.isEmpty()) 0f
             else (faceObs.size / (faceWindowMs / 1000f * 15f)).coerceIn(0.2f, 1f)
 
-        val audioWindow = audioBuf.window(nowMs, audioVoicedWindowMs)
-        val voiced = audioBuf.window(nowMs, 30_000).filter { it.voiced }
-            .takeLast((audioVoicedWindowMs / 32).toInt())
+        val segment = audioSegment(nowMs)
+        val voiced = segment?.filter { it.voiced } ?: emptyList()
         val voice = if (phase2 != null) {
-            AudioWindowFeatures.compute(audioWindow)?.let { feats ->
+            segment?.let { AudioWindowFeatures.compute(it) }?.let { feats ->
                 Phase2Models.estimate(phase2.audioProbs(feats, calibration))
             }
         } else {
             voiceEstimate(voiced)
         }
+        lastAudioUsed = voice != null
         val voiceReliability = if (voiced.isEmpty()) 0f
             else (voiced.map { it.quality }.average().toFloat() *
-                (voiced.size / (audioVoicedWindowMs / 32f)).coerceIn(0.2f, 1f))
+                (voiced.size / (audioSegmentMs / 32f)).coerceIn(0.2f, 1f))
                 .coerceIn(0f, 1f)
 
         if (phase2 != null && face != null && voice != null) {
@@ -159,7 +174,37 @@ class WindowedEmotionEngine(
             probabilities = exps.mapValues { it.value / total },
             valence = valence,
             arousal = arousal,
-            confidence = (voiced.size / (audioVoicedWindowMs / 32f)).coerceIn(0f, 1f),
+            confidence = (voiced.size / (audioSegmentMs / 32f)).coerceIn(0f, 1f),
         )
+    }
+
+    /**
+     * Live speech segment: frames in the trailing [audioSegmentMs]
+     * span ending at the last voiced frame. Null (no audio estimate)
+     * unless speech is recent (last voiced <= [AUDIO_RECENCY_MS] ago),
+     * sufficient (>= [AUDIO_MIN_VOICED] voiced frames) and dense
+     * enough (voiced ratio >= [AUDIO_MIN_VOICED_RATIO]) — silence and
+     * room tone must never be scored as an emotion.
+     */
+    private fun audioSegment(nowMs: Long): List<AudioFrame>? {
+        val recent = audioBuf.window(nowMs, 30_000)
+        val lastVoiced = recent.lastOrNull { it.voiced } ?: return null
+        if (nowMs - lastVoiced.timestampMs > AUDIO_RECENCY_MS) return null
+        val segment = recent.filter {
+            it.timestampMs > lastVoiced.timestampMs - audioSegmentMs &&
+                it.timestampMs <= lastVoiced.timestampMs
+        }
+        val voiced = segment.count { it.voiced }
+        if (voiced < AUDIO_MIN_VOICED) return null
+        if (voiced.toFloat() / segment.size < AUDIO_MIN_VOICED_RATIO) {
+            return null
+        }
+        return segment
+    }
+
+    companion object {
+        const val AUDIO_RECENCY_MS = 1200L
+        const val AUDIO_MIN_VOICED = 20
+        const val AUDIO_MIN_VOICED_RATIO = 0.2f
     }
 }

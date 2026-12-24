@@ -153,8 +153,11 @@ history), per-actor baseline calibration, logistic regression:
   statistics are maintained incrementally. Naive recomputation scales
   linearly with window and must not be used.
 
-Runtime design: asynchronous dual windows (face 2-3s, audio 3-4s
-VAD-aligned), 0.25s decision stride, ring buffers with incremental
+Runtime design (as shipped after the 2026-12-24 live-bias fix,
+results/live-bias/): asynchronous dual windows — face trailing 3 s, audio trailing 2.5 s speech
+segment ending at the last voiced frame, gated on recency/voiced
+count/ratio (no speech = face-only, never score silence), 0.25 s
+decision stride, ring buffers with incremental
 mean/peak statistics, per-modality reliability (face visibility x
 calibration convergence; audio SNR/voiced ratio) modulating fusion
 weights, progressive cold start (short window first, accuracy upgrades

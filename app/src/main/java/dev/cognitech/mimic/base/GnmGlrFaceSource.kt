@@ -165,7 +165,16 @@ class GnmGlrFaceSource(
         captureTimestampNs: Long,
     ) {
         val frameStartNs = SystemClock.elapsedRealtimeNanos()
-        val scaled = Bitmap.createScaledBitmap(bitmap, INPUT, INPUT, true)
+        // Center square crop, matching the harness extraction
+        // protocol (phase2_extract.py). Squashing the whole portrait
+        // frame to 448x448 distorts face geometry and shifts solver
+        // coefficients out of the training distribution (live-bias
+        // fix, results/live-bias/).
+        val side = minOf(bitmap.width, bitmap.height)
+        val cropLeft = (bitmap.width - side) / 2
+        val cropTop = (bitmap.height - side) / 2
+        val cropped = Bitmap.createBitmap(bitmap, cropLeft, cropTop, side, side)
+        val scaled = Bitmap.createScaledBitmap(cropped, INPUT, INPUT, true)
         val input = ByteBuffer.allocateDirect(INPUT * INPUT * 3)
             .order(ByteOrder.nativeOrder())
         val pixels = IntArray(INPUT * INPUT)
@@ -203,8 +212,12 @@ class GnmGlrFaceSource(
         val flat = FloatArray(729 * 3)
         val uncertainties = FloatArray(729)
         for (i in 0 until 729) {
-            flat[i * 3] = landmarks[0][i][0] / INPUT
-            flat[i * 3 + 1] = landmarks[0][i][1] / INPUT
+            // Landmarks are in center-crop coordinates; map back to
+            // full-frame normalized coordinates for the overlay.
+            flat[i * 3] = (cropLeft + landmarks[0][i][0] / INPUT * side) /
+                bitmap.width
+            flat[i * 3 + 1] = (cropTop + landmarks[0][i][1] / INPUT * side) /
+                bitmap.height
             flat[i * 3 + 2] = 0f // GLR is 2D; variance is not depth.
             uncertainties[i] = variances[0][i][0]
         }
@@ -214,11 +227,8 @@ class GnmGlrFaceSource(
             FaceObservation(
                 timestampMs, flat, emptyMap(), null,
                 uncertainties = uncertainties,
-                // Landmarks are normalized coordinates: the square
-                // 448x448 resize preserves normalized x/y, so report
-                // the camera frame size. Reporting INPUT here made
-                // the overlay map GLR points with a square aspect
-                // against a portrait preview (stretched/misaligned).
+                // Landmarks above are full-frame normalized; report
+                // the camera frame size for overlay aspect mapping.
                 frameWidth = bitmap.width,
                 frameHeight = bitmap.height,
                 sourceId = capabilities.sourceId,

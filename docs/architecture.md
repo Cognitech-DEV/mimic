@@ -21,7 +21,8 @@ mic 16kHz    -> AudioPerceptionSource (base)
 timeline     -> TimelineBuffer ring buffers, trailing-window queries
 
 apps (consume base, mutually independent):
-  1. emotion recognition  face 3s / audio 4s voiced windows, late fusion
+  1. emotion recognition  face 3s trailing / audio 2.5s speech segment
+     (VAD-gated, no speech = face-only), late fusion
   2. lip reading          frame-level lip landmark sequences
   3. future modules       registered via core.module.MimicModule
 ```

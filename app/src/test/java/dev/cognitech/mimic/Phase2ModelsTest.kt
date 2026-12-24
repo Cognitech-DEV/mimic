@@ -62,6 +62,14 @@ class Phase2ModelsTest {
         check("gnm") { models.gnmSelectedProbs(it) }
         check("blendshape") { models.blendshapeSelectedProbs(it) }
         check("audio_transformed") { models.audioTransformedProbs(it) }
+        // Dual-calibration population models (live-bias fix v2 asset).
+        check("gnm_population") { models.gnmSelectedProbs(it, population = true) }
+        check("blendshape_population") {
+            models.blendshapeSelectedProbs(it, population = true)
+        }
+        check("audio_transformed_population") {
+            models.audioTransformedProbs(it, population = true)
+        }
     }
 
     @Test

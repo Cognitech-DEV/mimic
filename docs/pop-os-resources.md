@@ -206,3 +206,14 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   `phase2/face_dyn_cache.npz` (120,172,256 B). No installs, no
   downloads, nothing deleted; restore unchanged
   (`rm -rf ~/mimic-harness`).
+- 2026-12-24 16:12 JST: live-bias fix (results/live-bias/): new
+  harness files `live_bias_eval.py`, `live_bias_train.py`,
+  `live_bias_face_seq.py`, `app_audio_features.py`,
+  `make_live_bias_plot.py` (~50 KB) and caches
+  `live_bias_audio_segment.npz` 2.0M, `live_bias_mp_seq_val.npz`
+  14M, `live_bias_glr_squash_val.npz` 288M in `~/mimic-harness/`
+  (restore: `rm ~/mimic-harness/live_bias_*`); export v2 outputs
+  in /tmp (`phase2_models.bin` 1,603,013 B, fixture/report);
+  build in existing `~/mimic-build` tree
+  (`build-live-bias.log`, lint+test+assemble green), APK copied
+  out. No new directories/downloads/ports/services.

@@ -6,16 +6,18 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 /**
- * 33-dim audio clip statistics matching the harness feature layout
- * (harness/phase2_extract.py `audio_features`, librosa on the whole
- * trimmed clip), approximated from streaming [AudioFrame]s:
- * log-F0 median/std/ratio, log-RMS, centroid, rolloff and ZCR
- * mean/std/p90-p10, MFCC 1..12 means, MFCC 1..4 stds, duration,
- * voiced ratio. Frame-level estimators differ from librosa's
- * (512-sample frames vs 2048, autocorrelation F0 vs YIN, MFCC
- * scaling), so live audio probabilities are an approximation of the
- * harness numbers, not a reproduction; model-export consistency is
- * verified separately (Phase2ModelsTest).
+ * 33-dim audio segment statistics: log-F0 median/std/ratio, log-RMS,
+ * centroid, rolloff and ZCR mean/std/p90-p10, MFCC 1..12 means,
+ * MFCC 1..4 stds, duration, voiced ratio, over the live speech
+ * segment (WindowedEmotionEngine.audioSegment).
+ *
+ * This estimator IS the training estimator for the shipped audio
+ * model (harness/app_audio_features.py is its exact port; the audio
+ * logreg is trained on CREMA-D through it). Live-bias fix
+ * 2026-12-24: previously the model was trained on librosa whole-clip
+ * features (MFCC scale, duration, voiced-ratio definitions all
+ * differ) while live input came from this estimator over a blind
+ * trailing window, which collapsed live predictions to FEAR.
  */
 object AudioWindowFeatures {
     fun compute(frames: List<AudioFrame>): DoubleArray? {

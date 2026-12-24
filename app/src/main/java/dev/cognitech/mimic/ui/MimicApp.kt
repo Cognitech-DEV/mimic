@@ -291,6 +291,13 @@ private fun LiveScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf(OverlayMode.LANDMARKS) }
     var menuOpen by remember { mutableStateOf(false) }
+    val calibration = remember {
+        runCatching {
+            CalibrationProfile.decode(
+                java.io.File(context.filesDir, "calibration.bin").readBytes(),
+            )
+        }.getOrNull() ?: CalibrationProfile()
+    }
     val engine = remember {
         val json = runCatching {
             context.assets.open("emotion_classifier.json").bufferedReader().readText()
@@ -302,11 +309,6 @@ private fun LiveScreen() {
         val phase2 = runCatching {
             Phase2Models(context.assets.open("phase2_models.bin").readBytes())
         }.getOrNull()
-        val calibration = runCatching {
-            CalibrationProfile.decode(
-                java.io.File(context.filesDir, "calibration.bin").readBytes(),
-            )
-        }.getOrNull() ?: CalibrationProfile()
         WindowedEmotionEngine(
             phase2 = phase2,
             calibration = calibration,
@@ -453,13 +455,24 @@ private fun LiveScreen() {
                     val p = est.probabilities[label] ?: 0f
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label.name.lowercase(), Modifier.width(76.dp), color = Indigo)
-                        LinearProgressIndicator(
-                            progress = { p },
-                            modifier = Modifier.weight(1f).height(8.dp),
-                            color = if (label == est.topLabel) Vermillion else Indigo,
-                            trackColor = Indigo.copy(alpha = 0.12f),
-                        )
-                        Text(" %.2f".format(p), color = Indigo)
+                        if (label == EmotionLabel.SURPRISE) {
+                            // CREMA-D has no SURPRISE class; the shipped
+                            // model is 6-class. Show n/a, not a 0.00 bar
+                            // that reads as a measured zero.
+                            Text(
+                                "n/a — not in 6-class model",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Indigo.copy(alpha = 0.65f),
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { p },
+                                modifier = Modifier.weight(1f).height(8.dp),
+                                color = if (label == est.topLabel) Vermillion else Indigo,
+                                trackColor = Indigo.copy(alpha = 0.12f),
+                            )
+                            Text(" %.2f".format(p), color = Indigo)
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -471,7 +484,16 @@ private fun LiveScreen() {
                     color = Indigo,
                 )
                 Text(
-                    "face / audio / fused — probabilistic estimate, not a diagnosis",
+                    (if (engine.lastAudioUsed) {
+                        "face + audio fused"
+                    } else {
+                        "face only (no recent speech)"
+                    }) + " · " + if (calibration.enrolled) {
+                        "enrolled baseline"
+                    } else {
+                        "population baseline — enroll in Calibrate " +
+                            "for personal baseline"
+                    } + " · probabilistic estimate, not a diagnosis",
                     style = MaterialTheme.typography.bodySmall,
                     color = Indigo.copy(alpha = 0.65f),
                 )
@@ -810,8 +832,17 @@ private fun CalibrateScreen() {
             if (frames.isEmpty()) {
                 emptyList()
             } else {
+                // 2.5 s chunks = live segment length; chunks without
+                // enough speech are skipped so the neutral baseline
+                // is speech, not silence (live-bias fix: 1 s chunks
+                // made duration/voiced-ratio stats mismatch live).
                 val t0 = frames.first().timestampMs
-                frames.groupBy { (it.timestampMs - t0) / 1000 }.values
+                frames.groupBy { (it.timestampMs - t0) / 2500 }.values
+                    .filter { chunk ->
+                        chunk.size >= 40 &&
+                            chunk.count { it.voiced }.toFloat() /
+                            chunk.size >= 0.2f
+                    }
                     .mapNotNull { AudioWindowFeatures.compute(it) }
             }
         }
@@ -825,9 +856,14 @@ private fun CalibrateScreen() {
             java.io.File(context.filesDir, "calibration.bin")
                 .writeBytes(profile.encode())
             status = "Saved neutral calibration " +
-                "(${faceRows.size} face + ${audioRows.size} audio " +
-                "subwindows, ${backend.label}). Speak neutrally during " +
-                "enrollment for the audio baseline."
+                "(${faceRows.size} face subwindows + ${audioRows.size} " +
+                "audio segments, ${backend.label})." +
+                if (audioRows.isEmpty()) {
+                    " No speech detected: audio baseline not saved — " +
+                        "speak neutrally and re-enroll."
+                } else {
+                    ""
+                }
         }.onFailure { status = "save failed: ${it.message}" }
         startedAt = 0L
     }

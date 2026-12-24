@@ -34,3 +34,13 @@ F0 vs librosa YIN, MFCC scaling, rolloff/ZCR estimators) instead
 of whole-clip librosa; face window is trailing 3 s vs acted clip.
 Live accuracy therefore differs from 76.1 until measured on
 device / self-collected data.
+
+## v2 asset (2026-12-24, live-bias fix)
+
+Superseded by the dual-calibration v2 asset: per-modality
+enrolled + population models, audio trained on the app streaming
+estimator over the live segment protocol. Enrolled fused val
+75.1 (GNM) / 73.4 (blendshape), population 63.1 / 66.3, asset
+1,603,013 B. Root cause, reproduction and protocol:
+`results/live-bias/`. The v1 numbers above remain the
+librosa-clip-protocol reference.

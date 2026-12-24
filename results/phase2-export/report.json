@@ -7,22 +7,44 @@
   "NEUTRAL",
   "SAD"
  ],
- "audio_val": 0.5110864745011087,
- "gnm": {
-  "face_val": 0.6740576496674058,
-  "fused_val_w05": 0.7605321507760532,
-  "export_max_prob_diff_val": 0.0,
-  "selected_features": 200
+ "asset_version": 2,
+ "enrolled": {
+  "audio_val": 0.508869179600887,
+  "gnm": {
+   "face_val": 0.6740576496674058,
+   "fused_val_w05": 0.7505543237250555,
+   "export_max_prob_diff_val": 0.0,
+   "selected_features": 200
+  },
+  "blendshape": {
+   "face_val": 0.6829268292682927,
+   "fused_val_w05": 0.7339246119733924,
+   "export_max_prob_diff_val": 0.0,
+   "selected_features": 104
+  }
  },
- "blendshape": {
-  "face_val": 0.6829268292682927,
-  "fused_val_w05": 0.7427937915742794,
-  "export_max_prob_diff_val": 0.0,
-  "selected_features": 104
+ "population": {
+  "audio_val": 0.47339246119733924,
+  "gnm": {
+   "face_val": 0.5509977827050998,
+   "fused_val_w05": 0.6308203991130821,
+   "export_max_prob_diff_val": 0.0,
+   "selected_features": 200
+  },
+  "blendshape": {
+   "face_val": 0.5764966740576497,
+   "fused_val_w05": 0.6629711751662971,
+   "export_max_prob_diff_val": 0.0,
+   "selected_features": 104
+  }
  },
- "asset_bytes": 801885,
- "gnm_nodes": 26100,
- "blendshape_nodes": 26100,
+ "asset_bytes": 1603013,
+ "nodes": {
+  "gnm_enrolled": 26100,
+  "blendshape_enrolled": 26100,
+  "gnm_population": 26100,
+  "blendshape_population": 26100
+ },
  "blendshape_names": [
   "_neutral",
   "browDownLeft",

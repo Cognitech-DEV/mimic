@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
-"""Export the phase-2 pair-1 main config into the shipped app asset.
+"""Export the phase-2 main config into the shipped app asset (v2).
 
-Trains exactly the reported main config (results/phase2-pair1/):
-CREMA-D actors 1001-1080 only (ODbL/DbCL, no RAVDESS), mean+peak,
-per-actor neutral calibration, GNM actor_scale, audio A2 neutral
-normalization + logreg (C=0.5), HistGradientBoosting face models
-(150 iter, lr 0.08, 15 leaves, top-200 variance features), late
-log-linear fusion w=0.5. Validation actors 1081-1091 are used only
-to verify the exported tree traversal reproduces sklearn and the
-reported fused val numbers; no tuning on them.
+Face: phase-2 pair-1 main config (results/phase2-pair1/): CREMA-D
+actors 1001-1080 only (ODbL/DbCL, no RAVDESS), mean+peak,
+HistGradientBoosting (150 iter, lr 0.08, 15 leaves, top-200 variance
+features), late log-linear fusion w=0.5.
+
+Live-bias fix (2026-12-24, results/live-bias/): the v1 asset shipped
+one model per modality trained under per-actor neutral enrollment,
+but live unenrolled use fed population-default calibration into it
+(NEUTRAL recall ~10-17%) and the audio model was trained on librosa
+whole-clip features while the app feeds a streaming estimator over a
+blind trailing 4 s window (FEAR ~99% of predictions). V2 therefore
+ships, per modality, TWO models: enrolled-calibration and
+population-calibration, selected in-app by enrollment state; and the
+audio logreg is trained on the app estimator itself
+(app_audio_features.py, exact port) over the live segment protocol
+(trailing 2.5 s ending at the last voiced frame; no speech -> no
+audio estimate in-app). Validation actors 1081-1091 are used only to
+verify exported traversal and report numbers; no tuning on them
+(protocol choices were made on dev actors 1065-1080).
 
 Output: compact binary asset `phase2_models.bin` (format documented
 in emotion/Phase2Models.kt), a synthetic-input consistency fixture
@@ -202,6 +213,33 @@ def pack_hgb(buf, clf, sel, dim, neutral_mean, neutral_std, glob):
     return total_nodes
 
 
+def face_population(X, level, pop_mean, pop_std, glob):
+    """Population-default calibration transform (unenrolled live)."""
+    x = X.copy()
+    x[:, :level] -= pop_mean[:level]
+    if glob is None:
+        return x
+    denom = np.sqrt(0.5 * pop_std ** 2 + 0.5 * glob ** 2) + 1e-9
+    return x / denom * glob
+
+
+def audio_population(X, pop_mean, pop_std, glob):
+    denom = np.sqrt(0.5 * pop_std ** 2 + 0.5 * glob ** 2) + 1e-9
+    return (X - pop_mean) / denom * glob
+
+
+def load_audio_segment(root, pools):
+    """App-estimator segment features aligned with load_pools rows."""
+    from app_audio_features import extract_audio
+    meta = json.load(open(root / "phase2" / "meta.json"))
+    meta_sorted = sorted(meta, key=lambda m: (m["split"] != "train",
+                                              m["file"]))
+    x, _ = extract_audio(root, meta_sorted,
+                         root / "live_bias_audio_segment.npz")
+    n_tr = len(pools["train"]["y"])
+    return {"train": x[:n_tr], "val": x[n_tr:]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--harness", default=".")
@@ -209,27 +247,55 @@ def main():
     ap.add_argument("--fixture", required=True)
     ap.add_argument("--report", required=True)
     args = ap.parse_args()
-    pools, bs_names = load_pools(pathlib.Path(args.harness))
+    root = pathlib.Path(args.harness)
+    pools, bs_names = load_pools(root)
     tr, va = pools["train"], pools["val"]
+    aud_seg = load_audio_segment(root, pools)
+    tr_aud, va_aud = aud_seg["train"], aud_seg["val"]
 
+    # --- calibration transforms, both enrollment states ---
     gnm_tr_cal = calibrate(tr["gnm"], tr["y"], tr["act"], 383)
     gnm_va_cal = calibrate(va["gnm"], va["y"], va["act"], 383)
-    # glob from train pool; val scaled with its own pool glob in the
-    # eval script (actor_scale per pool) -- reproduce for verification,
-    # ship the train glob.
     gnm_tr, gnm_glob = actor_scale(gnm_tr_cal, tr["y"], tr["act"])
     gnm_va, _ = actor_scale(gnm_va_cal, va["y"], va["act"])
     bs_tr = calibrate(tr["bs"], tr["y"], tr["act"], 52)
     bs_va = calibrate(va["bs"], va["y"], va["act"], 52)
-    aud_tr, aud_glob = audio_a2(tr["aud"], tr["y"], tr["act"])
-    aud_va, _ = audio_a2(va["aud"], va["y"], va["act"])
+    aud_tr, aud_glob = audio_a2(tr_aud, tr["y"], tr["act"])
+    aud_va, _ = audio_a2(va_aud, va["y"], va["act"])
+
+    gnm_neu_mean, _ = pooled_neutral_stats(tr["gnm"], tr["y"], tr["act"])
+    _, gnm_neu_std = pooled_neutral_stats(gnm_tr_cal, tr["y"], tr["act"])
+    bs_neu_mean, _ = pooled_neutral_stats(tr["bs"], tr["y"], tr["act"])
+    aud_neu_mean, aud_neu_std = pooled_neutral_stats(
+        tr_aud, tr["y"], tr["act"])
+
+    gnm_tr_pop = face_population(tr["gnm"], 383, gnm_neu_mean,
+                                 gnm_neu_std, gnm_glob)
+    gnm_va_pop = face_population(va["gnm"], 383, gnm_neu_mean,
+                                 gnm_neu_std, gnm_glob)
+    bs_tr_pop = face_population(tr["bs"], 52, bs_neu_mean, None, None)
+    bs_va_pop = face_population(va["bs"], 52, bs_neu_mean, None, None)
+    aud_tr_pop = audio_population(tr_aud, aud_neu_mean, aud_neu_std,
+                                  aud_glob)
+    aud_va_pop = audio_population(va_aud, aud_neu_mean, aud_neu_std,
+                                  aud_glob)
+
+    def train_audio(Xtr):
+        clf = make_pipeline(StandardScaler(),
+                            LogisticRegression(max_iter=2000, C=0.5))
+        clf.fit(Xtr, tr["y"])
+        return clf
 
     bs_ok = ~np.isnan(bs_tr[:, 0])
-    gnm_clf, gnm_sel = train_hgb(gnm_tr, tr["y"])
-    bs_clf, bs_sel = train_hgb(bs_tr[bs_ok], tr["y"][bs_ok])
-    aud_clf = make_pipeline(StandardScaler(),
-                            LogisticRegression(max_iter=2000, C=0.5))
-    aud_clf.fit(aud_tr, tr["y"])
+    models = {}
+    for state, g_tr, b_tr, a_tr in [
+            ("enrolled", gnm_tr, bs_tr, aud_tr),
+            ("population", gnm_tr_pop, bs_tr_pop, aud_tr_pop)]:
+        g_clf, g_sel = train_hgb(g_tr, tr["y"])
+        b_clf, b_sel = train_hgb(b_tr[bs_ok], tr["y"][bs_ok])
+        models[state] = dict(gnm=(g_clf, g_sel), bs=(b_clf, b_sel),
+                             aud=train_audio(a_tr),
+                             g_tr=g_tr, b_tr=b_tr, a_tr=a_tr)
 
     def acc(p, y):
         return float((np.array(LABELS)[p.argmax(1)] == y).mean())
@@ -238,82 +304,97 @@ def main():
         return w * np.log(np.maximum(pf, 1e-6)) + \
             (1 - w) * np.log(np.maximum(pa, 1e-6))
 
-    aud_va_p = to_probs(aud_clf, aud_va)
-    report = {"labels": LABELS, "audio_val": acc(aud_va_p, va["y"])}
-    for name, clf, sel, Xva in [("gnm", gnm_clf, gnm_sel, gnm_va),
-                                ("blendshape", bs_clf, bs_sel, bs_va)]:
-        sk = to_probs(clf, np.nan_to_num(Xva[:, sel]))
-        ex = exported_probs(clf, np.nan_to_num(Xva[:, sel]))
-        report[name] = {
-            "face_val": acc(sk, va["y"]),
-            "fused_val_w05": acc(fuse(sk, aud_va_p), va["y"]),
-            "export_max_prob_diff_val": float(np.abs(sk - ex).max()),
-            "selected_features": int(len(sel)),
-        }
-        print(name, report[name], flush=True)
-    print("audio_val", report["audio_val"], flush=True)
-
-    gnm_neu_mean, _ = pooled_neutral_stats(tr["gnm"], tr["y"], tr["act"])
-    _, gnm_neu_std = pooled_neutral_stats(gnm_tr_cal, tr["y"], tr["act"])
-    bs_neu_mean, _ = pooled_neutral_stats(tr["bs"], tr["y"], tr["act"])
-    aud_neu_mean, aud_neu_std = pooled_neutral_stats(tr["aud"], tr["y"],
-                                                     tr["act"])
+    report = {"labels": LABELS, "asset_version": 2}
+    val_X = {
+        "enrolled": dict(gnm=gnm_va, bs=bs_va, aud=aud_va),
+        "population": dict(gnm=gnm_va_pop, bs=bs_va_pop,
+                           aud=aud_va_pop),
+    }
+    for state in ("enrolled", "population"):
+        m = models[state]
+        aud_p = to_probs(m["aud"], val_X[state]["aud"])
+        entry = {"audio_val": acc(aud_p, va["y"])}
+        for name, key in [("gnm", "gnm"), ("blendshape", "bs")]:
+            clf, sel = m[key]
+            Xva = val_X[state][key]
+            sk = to_probs(clf, np.nan_to_num(Xva[:, sel]))
+            ex = exported_probs(clf, np.nan_to_num(Xva[:, sel]))
+            entry[name] = {
+                "face_val": acc(sk, va["y"]),
+                "fused_val_w05": acc(fuse(sk, aud_p), va["y"]),
+                "export_max_prob_diff_val":
+                    float(np.abs(sk - ex).max()),
+                "selected_features": int(len(sel)),
+            }
+        report[state] = entry
+        print(state, entry, flush=True)
 
     buf = bytearray(b"MIM2")
-    buf += struct.pack("<i", 1)  # format version
+    buf += struct.pack("<i", 2)  # format version (dual calibration)
     buf += struct.pack("<i", len(bs_names))
     for n in bs_names:
         b = n.encode()
         buf += struct.pack("<B", len(b)) + b
-    nodes_g = pack_hgb(buf, gnm_clf, gnm_sel, 766, gnm_neu_mean[:383],
-                       gnm_neu_std, gnm_glob)
-    nodes_b = pack_hgb(buf, bs_clf, bs_sel, 104, bs_neu_mean[:52],
-                       np.zeros(104), np.ones(104))
-    scaler = aud_clf.named_steps["standardscaler"]
-    logreg = aud_clf.named_steps["logisticregression"]
-    coef = np.zeros((len(LABELS), 33))
-    intercept = np.zeros(len(LABELS))
-    for j, c in enumerate(logreg.classes_):
-        coef[LABELS.index(c)] = logreg.coef_[j]
-        intercept[LABELS.index(c)] = logreg.intercept_[j]
-    buf += struct.pack("<i", 33)
-    pack_f32(buf, aud_neu_mean)
-    pack_f32(buf, aud_neu_std)
-    pack_f32(buf, aud_glob)
-    pack_f32(buf, scaler.mean_)
-    pack_f32(buf, scaler.scale_)
-    pack_f32(buf, coef)
-    pack_f32(buf, intercept)
+    nodes = {}
+    for state in ("enrolled", "population"):
+        g_clf, g_sel = models[state]["gnm"]
+        b_clf, b_sel = models[state]["bs"]
+        nodes[f"gnm_{state}"] = pack_hgb(
+            buf, g_clf, g_sel, 766, gnm_neu_mean[:383], gnm_neu_std,
+            gnm_glob)
+        nodes[f"blendshape_{state}"] = pack_hgb(
+            buf, b_clf, b_sel, 104, bs_neu_mean[:52], np.zeros(104),
+            np.ones(104))
+    for state in ("enrolled", "population"):
+        clf = models[state]["aud"]
+        scaler = clf.named_steps["standardscaler"]
+        logreg = clf.named_steps["logisticregression"]
+        coef = np.zeros((len(LABELS), 33))
+        intercept = np.zeros(len(LABELS))
+        for j, c in enumerate(logreg.classes_):
+            coef[LABELS.index(c)] = logreg.coef_[j]
+            intercept[LABELS.index(c)] = logreg.intercept_[j]
+        buf += struct.pack("<i", 33)
+        pack_f32(buf, aud_neu_mean)
+        pack_f32(buf, aud_neu_std)
+        pack_f32(buf, aud_glob)
+        pack_f32(buf, scaler.mean_)
+        pack_f32(buf, scaler.scale_)
+        pack_f32(buf, coef)
+        pack_f32(buf, intercept)
     pathlib.Path(args.asset).write_bytes(bytes(buf))
     report["asset_bytes"] = len(buf)
-    report["gnm_nodes"] = nodes_g
-    report["blendshape_nodes"] = nodes_b
+    report["nodes"] = nodes
     report["blendshape_names"] = bs_names
 
     # Synthetic consistency fixture: Gaussian samples in transformed
     # selected-feature space (no CREMA-D rows leave the harness).
     rng = np.random.default_rng(20261224)
     fixture = {"labels": LABELS}
-    for name, clf, sel, Xtr in [("gnm", gnm_clf, gnm_sel, gnm_tr),
-                                ("blendshape", bs_clf, bs_sel,
-                                 bs_tr[bs_ok])]:
-        Xs = np.nan_to_num(Xtr[:, sel])
-        samples = rng.normal(Xs.mean(0), Xs.std(0) + 1e-9,
-                             size=(16, len(sel)))
-        fixture[name] = {
+    for state in ("enrolled", "population"):
+        suffix = "" if state == "enrolled" else "_population"
+        m = models[state]
+        for name, key, Xtr in [("gnm", "gnm", m["g_tr"]),
+                               ("blendshape", "bs", m["b_tr"][bs_ok])]:
+            clf, sel = m[key]
+            Xs = np.nan_to_num(Xtr[:, sel])
+            samples = rng.normal(Xs.mean(0), Xs.std(0) + 1e-9,
+                                 size=(16, len(sel)))
+            fixture[name + suffix] = {
+                "inputs": [[float(v) for v in row] for row in samples],
+                "probs": [[float(v) for v in row]
+                          for row in to_probs(clf, samples)],
+            }
+        samples = rng.normal(m["a_tr"].mean(0), m["a_tr"].std(0) + 1e-9,
+                             size=(16, 33))
+        fixture["audio_transformed" + suffix] = {
             "inputs": [[float(v) for v in row] for row in samples],
             "probs": [[float(v) for v in row]
-                      for row in to_probs(clf, samples)],
+                      for row in to_probs(m["aud"], samples)],
         }
-    samples = rng.normal(aud_tr.mean(0), aud_tr.std(0) + 1e-9, size=(16, 33))
-    fixture["audio_transformed"] = {
-        "inputs": [[float(v) for v in row] for row in samples],
-        "probs": [[float(v) for v in row]
-                  for row in to_probs(aud_clf, samples)],
-    }
     pathlib.Path(args.fixture).write_text(json.dumps(fixture))
     pathlib.Path(args.report).write_text(json.dumps(report, indent=1))
-    print("asset_bytes", len(buf), "nodes", nodes_g, nodes_b, flush=True)
+    print("asset_bytes", len(buf), "nodes", nodes)
     print("DONE")
 
 

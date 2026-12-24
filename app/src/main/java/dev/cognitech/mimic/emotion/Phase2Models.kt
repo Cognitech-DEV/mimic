@@ -17,36 +17,54 @@ import kotlin.math.sqrt
  * Asset `phase2_models.bin` is written by
  * harness/export_phase2_models.py; exported tree traversal was
  * verified bit-exact against sklearn on the validation pool
- * (max probability diff 0.0). Format (little-endian): magic "MIM2",
- * version, blendshape names, then GNM and blendshape HGB sections
- * (selected features, population neutral-calibration defaults,
- * baseline, per-class trees), then the audio section.
+ * (max probability diff 0.0). Format v2 (little-endian): magic
+ * "MIM2", version, blendshape names, then per enrollment state
+ * (enrolled, population) GNM and blendshape HGB sections (selected
+ * features, population neutral-calibration defaults, baseline,
+ * per-class trees), then per-state audio sections.
+ *
+ * Dual calibration (live-bias fix, results/live-bias/): each modality
+ * ships an enrolled-calibration model and a population-calibration
+ * model; the population model is used until the user enrolls that
+ * modality, so unenrolled live input is in-distribution for the
+ * model that scores it. The audio model is trained on the app
+ * streaming estimator over the live segment protocol, not librosa
+ * whole-clip features.
  */
 class Phase2Models(bytes: ByteArray) {
     val blendshapeNames: List<String>
     private val gnm: HgbSection
+    private val gnmPopulation: HgbSection
     private val blendshape: HgbSection
+    private val blendshapePopulation: HgbSection
     private val audio: AudioSection
+    private val audioPopulation: AudioSection
 
     init {
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val magic = ByteArray(4).also { buf.get(it) }
         require(String(magic) == "MIM2") { "bad phase2 asset magic" }
-        require(buf.int == 1) { "unsupported phase2 asset version" }
+        require(buf.int == 2) { "unsupported phase2 asset version" }
         blendshapeNames = List(buf.int) {
             val n = buf.get().toInt()
             String(ByteArray(n).also { b -> buf.get(b) })
         }
         gnm = readHgb(buf)
         blendshape = readHgb(buf)
-        val dim = buf.int
-        audio = AudioSection(
-            dim = dim,
-            neutralMean = readF32(buf), neutralStd = readF32(buf),
-            glob = readF32(buf), scalerMean = readF32(buf),
-            scalerScale = readF32(buf), coef = readF32(buf),
-            intercept = readF32(buf),
-        )
+        gnmPopulation = readHgb(buf)
+        blendshapePopulation = readHgb(buf)
+        fun readAudio(): AudioSection {
+            val dim = buf.int
+            return AudioSection(
+                dim = dim,
+                neutralMean = readF32(buf), neutralStd = readF32(buf),
+                glob = readF32(buf), scalerMean = readF32(buf),
+                scalerScale = readF32(buf), coef = readF32(buf),
+                intercept = readF32(buf),
+            )
+        }
+        audio = readAudio()
+        audioPopulation = readAudio()
     }
 
     private class Node(
@@ -133,55 +151,77 @@ class Phase2Models(bytes: ByteArray) {
 
     /** GNM: [feature] = mean(383) + |peak|(383) expression coefficients. */
     fun gnmProbs(feature: DoubleArray, cal: CalibrationProfile): DoubleArray {
+        val section = if (cal.gnmNeutralMean != null) gnm else gnmPopulation
         val x = feature.copyOf()
-        val mean = cal.gnmNeutralMean ?: gnm.neutralMean
+        val mean = cal.gnmNeutralMean ?: section.neutralMean
         for (i in mean.indices) x[i] -= mean[i]
-        val std = cal.gnmNeutralStd ?: gnm.neutralStd
+        val std = cal.gnmNeutralStd ?: section.neutralStd
         for (i in x.indices) {
-            val g = gnm.glob[i].toDouble()
+            val g = section.glob[i].toDouble()
             val denom = sqrt(0.5 * std[i].toDouble() * std[i] + 0.5 * g * g) + 1e-9
             x[i] = x[i] / denom * g
         }
-        return hgbProbs(gnm, DoubleArray(gnm.selected.size) { x[gnm.selected[it]] })
+        return hgbProbs(
+            section,
+            DoubleArray(section.selected.size) { x[section.selected[it]] },
+        )
     }
 
     /** Blendshape: [feature] = mean(52) + peak(52), names order as asset. */
     fun blendshapeProbs(feature: DoubleArray, cal: CalibrationProfile): DoubleArray {
+        val section = if (cal.blendshapeNeutralMean != null) {
+            blendshape
+        } else {
+            blendshapePopulation
+        }
         val x = feature.copyOf()
-        val mean = cal.blendshapeNeutralMean ?: blendshape.neutralMean
+        val mean = cal.blendshapeNeutralMean ?: section.neutralMean
         for (i in mean.indices) x[i] -= mean[i]
         return hgbProbs(
-            blendshape,
-            DoubleArray(blendshape.selected.size) { x[blendshape.selected[it]] },
+            section,
+            DoubleArray(section.selected.size) { x[section.selected[it]] },
         )
     }
 
     /** Audio: [feature] = 33-dim clip statistics (see AudioWindowFeatures). */
     fun audioProbs(feature: DoubleArray, cal: CalibrationProfile): DoubleArray {
-        val mean = cal.audioNeutralMean ?: audio.neutralMean
-        val std = cal.audioNeutralStd ?: audio.neutralStd
-        val x = DoubleArray(audio.dim) { i ->
-            val g = audio.glob[i].toDouble()
+        val section = if (cal.audioNeutralMean != null) audio else audioPopulation
+        val mean = cal.audioNeutralMean ?: section.neutralMean
+        val std = cal.audioNeutralStd ?: section.neutralStd
+        val x = DoubleArray(section.dim) { i ->
+            val g = section.glob[i].toDouble()
             val denom = sqrt(0.5 * std[i].toDouble() * std[i] + 0.5 * g * g) + 1e-9
             (feature[i] - mean[i]) / denom * g
         }
-        return audioTransformedProbs(x)
+        return audioTransformedProbs(x, population = section === audioPopulation)
     }
 
     // Transformed-space entry points (consistency fixture / tests).
-    fun gnmSelectedProbs(selectedInput: DoubleArray): DoubleArray =
-        hgbProbs(gnm, selectedInput)
+    fun gnmSelectedProbs(
+        selectedInput: DoubleArray,
+        population: Boolean = false,
+    ): DoubleArray =
+        hgbProbs(if (population) gnmPopulation else gnm, selectedInput)
 
-    fun blendshapeSelectedProbs(selectedInput: DoubleArray): DoubleArray =
-        hgbProbs(blendshape, selectedInput)
+    fun blendshapeSelectedProbs(
+        selectedInput: DoubleArray,
+        population: Boolean = false,
+    ): DoubleArray = hgbProbs(
+        if (population) blendshapePopulation else blendshape,
+        selectedInput,
+    )
 
-    fun audioTransformedProbs(transformed: DoubleArray): DoubleArray {
+    fun audioTransformedProbs(
+        transformed: DoubleArray,
+        population: Boolean = false,
+    ): DoubleArray {
+        val section = if (population) audioPopulation else audio
         val logits = DoubleArray(LABELS.size) { c ->
-            var s = audio.intercept[c].toDouble()
-            for (i in 0 until audio.dim) {
-                val z = (transformed[i] - audio.scalerMean[i]) /
-                    audio.scalerScale[i].toDouble().coerceAtLeast(1e-12)
-                s += audio.coef[c * audio.dim + i] * z
+            var s = section.intercept[c].toDouble()
+            for (i in 0 until section.dim) {
+                val z = (transformed[i] - section.scalerMean[i]) /
+                    section.scalerScale[i].toDouble().coerceAtLeast(1e-12)
+                s += section.coef[c * section.dim + i] * z
             }
             s
         }
@@ -237,7 +277,7 @@ data class CalibrationProfile(
         var size = 4 + 1
         for (f in fields) size += 4 + (f?.size ?: 0) * 4
         val buf = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
-        buf.put("MIMC".toByteArray())
+        buf.put("MIMD".toByteArray())
         buf.put(if (enrolled) 1 else 0)
         for (f in fields) {
             buf.putInt(f?.size ?: -1)
@@ -250,7 +290,10 @@ data class CalibrationProfile(
         fun decode(bytes: ByteArray): CalibrationProfile? = runCatching {
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             val magic = ByteArray(4).also { buf.get(it) }
-            require(String(magic) == "MIMC")
+            // MIMD: audio enrollment stats use the live segment
+            // protocol; MIMC (1 s subwindow) profiles are rejected so
+            // stale stats never feed the v2 models.
+            require(String(magic) == "MIMD")
             val enrolled = buf.get().toInt() != 0
             fun field(): FloatArray? {
                 val n = buf.int

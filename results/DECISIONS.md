@@ -589,3 +589,37 @@ Apache), ~119MB int8 third-party ONNX; research A/B only.
 Adoption for engineering pair: F-selection, rich audio, G4 dynamics;
 A7 LightGBM vs A8 logreg audio decided on live-parity features.
 results/phase2-pair2/.
+
+## 2026-12-24 Live bias fix: protocol alignment, asset v2
+
+Fold8 live log: FEAR/SAD monopoly, NEUTRAL ~0, SURPRISE恒0.
+SURPRISE is by design (CREMA-D 6-class; UI now shows n/a).
+Reproduction (val 1081-1091, one factor at a time,
+results/live-bias/): unenrolled live protocol fused acc
+18.8/21.0 with FEAR 96-98% of predictions and NEUTRAL 0 —
+matching the device log. Root causes: (1) audio model trained
+on librosa whole-clip features but fed the app streaming
+estimator over a blind trailing 4 s window incl. silence
+(silence alone scored DISGUST ~0.99, fused at w=0.5; MFCC1
+shift -4.1 sigma, voiced-ratio -4.1 sigma); (2) single
+enrolled-calibration model fed population-default calibration
+when unenrolled (clip fused 56.0, NEUTRAL recall 17.4/9.8);
+(3) audio enrollment stats from 1 s subwindows vs 4 s live
+features; (4) GLR whole-frame squash to 448x448 vs harness
+center crop (coef RMS 2.19x, face 60.0 vs 67.4). Not factors:
+MP 30 fps peak (+3.5%, acc-neutral), GNM warm solver
+(identical coefficients).
+
+Fix shipped (asset v2, 1,603,013 B): dual enrolled/population
+models per modality selected by enrollment state; audio logreg
+retrained on the exact app estimator over the live segment
+protocol (trailing 2.5 s ending at last voiced frame, CREMA-D
+only); speech gate (recency/count/ratio, else face-only);
+audio enrollment from 2.5 s speech chunks, old calibration
+rejected (re-enroll); GLR center square crop; UI modality +
+baseline labels. Val: enrolled fused 75.1 GNM / 73.4 BS
+(-1.0 pt vs librosa-audio 76.1, the cost of training on the
+live estimator), population 63.1 / 66.3, NEUTRAL recall
+87.9 / 68.2. Dev (1065-1080) chose dual over mixed-calibration
+(78.9/65.1 vs 77.6/64.1 GNM fused). Live on-device accuracy
+still unmeasured; acted-corpus protocol simulation only.
