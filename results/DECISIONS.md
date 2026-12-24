@@ -534,3 +534,24 @@ results/hetero-sim/.
   slightly favour center (14.2 vs 15.0 orig px). No evidence to
   switch crops (deviation is not accuracy; detector-ROI emotion
   A/B still untested). Keep 448 + center crop. results/glr-resolution/.
+
+## 2026-12-24 Phase-2 pair 1 academic: clean val >=75 met (GNM)
+
+Full CREMA-D training (actors 1001-1080, 6,540 clips; val
+1081-1091, 902 clips frozen, zero tuning; dev = 5-fold
+actor-grouped CV in train pool; pair-4 protocol: mean+peak,
+per-actor neutral calibration, audio A2, fusion w0.5). Audio
+dev 56.4/val 51.1. GNM HGB face 68.7/67.4, fused 78.3/76.1
+(gap -2.2pt); blendshape HGB face 70.2/68.3, fused 78.0/74.3.
+XGBoost/LightGBM cells: LightGBM best val both paths (GNM
+76.4, blendshape 75.5), XGBoost best dev/worst val. Clean
+target val >=75 MET on GNM path (all models) with CREMA-D-only
+training — no RAVDESS weights; +7.0pt over pair-4 research
+best 69.1, face-only 67.4/68.3 vs shipped 60.0. Dual dev>=80
+still unmet (best 79.4). FEAR binding everywhere (fused
+49.4/51.3, audio 29.2); audio is now weakest modality.
+Adoption caution: 6 cells on one val set; confirm LightGBM
+on dev/next fresh actors. Val actors 1081-1091 consumed for
+reporting; tune on dev CV only. Next levers: audio
+features/model, FEAR face dynamics, temporal features at
+scale, dev-tuned fusion. results/phase2-pair1/.

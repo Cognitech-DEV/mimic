@@ -39,7 +39,7 @@ Restore: stop daemons (below), then `rm -rf ~/mimic-build`.
 |---|---|---|
 | `data/` | 5,978,772,094 B | RAVDESS: 8 actor zips (~4.46G), `clips/` 1.4G (308 mp4 present; 480-clip extracts exist, some clips no longer on disk), `face_landmarker.task` 3.6M |
 | `crema-d/` | 1,302,311,212 B | CREMA-D clone (24,281 files); see §4 for LFS state |
-| `.venv/` | 1,158,492,612 B | Python 3.12.3 venv, 12,962 files; packages in §3 |
+| `.venv/` | 1,481,920,277 B | Python 3.12.3 venv; packages in §3 (grew 2026-12-24, xgboost/lightgbm) |
 | `cremad_glr_sequence/` | 267,429,623 B | GLR lm+var, CREMA-D actors 1001–1010, 807 clips |
 | `glr_sequence/` | 204,559,224 B | GLR lm+var, RAVDESS, 480 clips |
 | `cremad_v2_glr_sequence/` | 118,270,273 B | GLR lm+var, CREMA-D 1011–1015, 410 clips |
@@ -67,7 +67,11 @@ re-download/re-extract to recreate).
 Direct: mediapipe 1.5.0, ai-edge-litert 2.5.0, opencv-contrib-python
 5.1.0.95, opencv-python-headless 5.1.0.95, librosa 1.0.1,
 scikit-learn 1.10.0, scipy 1.18.1, numpy 2.5.5, matplotlib 3.11.2,
-flatbuffers 25.12.19, sounddevice 0.5.6, requests 2.34.2.
+flatbuffers 25.12.19, sounddevice 0.5.6, requests 2.34.2,
+xgboost 3.5.0 + lightgbm 4.7.0 (added 2026-12-24 for phase-2
+pair-1 model cells; +323,427,665 B venv growth incl. transitive
+nvidia-nccl-cu13 2.32.7, 214,632,329 B under `nvidia/`; xgboost
+96,069,171 B + xgboost.libs 2,114,857 B, lightgbm 10,215,393 B).
 Transitive (pip list, 2026-12-24): absl-py 2.5.1, backports.strenum
 1.2.8, certifi 2026.11.20, cffi 2.1.1, charset-normalizer 3.5.3,
 cloudpickle 3.1.3, contourpy 1.4.0, cycler 0.12.1, decorator 5.3.2,
@@ -180,3 +184,10 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   in existing `~/mimic-build` tree; APK copied out to dev workspace.
   No new directories, downloads, ports, or services; build outputs
   under `~/mimic-build/mimic-repo/app/` covered by §1 restore.
+- 2026-12-24 14:11 JST: phase-2 pair-1 academic training done
+  (task C): pip-installed xgboost 3.5.0 + lightgbm 4.7.0 into
+  harness venv (+323,427,665 B, §3); new files
+  `~/mimic-harness/phase2_pair1_eval.py`, `phase2_pair1.log`,
+  `phase2_pair1.done`, `phase2_pair1_results.{json,csv}`
+  (~27 KB total). Disk 929G / 95G used / 787G avail. Nothing
+  deleted; restore unchanged (`rm -rf ~/mimic-harness`).
