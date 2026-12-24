@@ -1,0 +1,55 @@
+{
+  "note": "RELATIVE units only; CPU-only baseline = 1.0. Absolute fps/ms/power require on-device Benchmark delegate runs.",
+  "assumptions": {
+    "stage_costs": {
+      "preprocess": 2.0,
+      "glr": 100.0,
+      "solver": 3.0,
+      "classifier_l2": 1.0,
+      "audio": 1.0,
+      "overlay": 2.0
+    },
+    "energy_coef": {
+      "cpu": 1.0,
+      "gpu": 0.6,
+      "npu": 0.25
+    },
+    "cpu_servers_default": 2
+  },
+  "baseline_cpu_only": {
+    "arch": "cpu",
+    "glr_speedup": 1.0,
+    "cpu_servers": 2,
+    "reuse": 0.0,
+    "throughput": 0.009433665607999749,
+    "latency_units": 107.0,
+    "energy_per_frame": 109.0,
+    "staleness_frames": 0.0
+  },
+  "nominal": {
+    "cpu": {
+      "throughput_rel": 1.0,
+      "latency_rel": 1.0,
+      "energy_rel": 1.0,
+      "staleness_frames": 0.0
+    },
+    "cpu+gpu(s=2)": {
+      "throughput_rel": 1.8928603315377517,
+      "latency_rel": 0.5327102803738317,
+      "energy_rel": 0.3504587155963341,
+      "staleness_frames": 0.0
+    },
+    "cpu+gpu+npu(s=3)": {
+      "throughput_rel": 2.6948858099233224,
+      "latency_rel": 0.3769470404984424,
+      "energy_rel": 0.1516819571865446,
+      "staleness_frames": 0.0
+    },
+    "cpu+gpu+npu(s=3,reuse=0.5)": {
+      "throughput_rel": 5.007637193921722,
+      "latency_rel": 0.3769470404984424,
+      "energy_rel": 0.09969418960244508,
+      "staleness_frames": 1.0
+    }
+  }
+}

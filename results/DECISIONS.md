@@ -493,3 +493,21 @@ scale-up target, not a solved number. Solver budget ~2.8M double
 ops/frame warm (est. 1-3 ms phone, unverified on device; harness
 warm 3.4 ms host CPU). Backend-switch UI (Live/Benchmark/Settings)
 committed in the same change.
+
+## 2026-12-24 Heterogeneous architecture simulation (relative)
+Kiji: simulate CPU / CPU+GPU / CPU+GPU+NPU in the harness for
+relative numbers before device delegate data. Discrete-event
+pipeline sim (harness/hetero_sim.py, run on pop-os): GLR anchored
+100 relative units, solver 3, preprocess/overlay 2, classifier/
+audio 1; energy coefficients CPU 1.0/GPU 0.6/NPU 0.25 assumed.
+At assumed nominal speedups GPU s=2 / NPU s=3 vs CPU-only:
+throughput 1.89 / 2.69, latency 0.53 / 0.38, energy-per-frame
+proxy 0.35 / 0.15; frame reuse 0.5 roughly doubles throughput
+again (staleness cost unpriced). At equal speedup GPU~NPU
+throughput; NPU case = achievable speedup + energy, and NNAPI
+operator fallback (s~1) would nullify it. CPU parallelism is
+second-order (+4-18%). Conclusion: delegate selector + scheduling
+layer justified if measured speedup >=2; custom kernels not
+justified. All numbers relative/simulated; calibrate with Fold8
+Benchmark CPU/GPU/NNAPI sustained runs, then re-run.
+results/hetero-sim/.
