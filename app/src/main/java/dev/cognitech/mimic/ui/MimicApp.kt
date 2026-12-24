@@ -2,7 +2,9 @@ package dev.cognitech.mimic.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,16 +52,21 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import dev.cognitech.mimic.base.CameraFrameFaceSource
 import dev.cognitech.mimic.base.GnmGlrFaceSource
 import dev.cognitech.mimic.base.MediaPipeFaceSource
 import dev.cognitech.mimic.base.MicAudioSource
 import dev.cognitech.mimic.camera.CameraPreview
+import dev.cognitech.mimic.core.AccelerationDelegate
 import dev.cognitech.mimic.core.BenchmarkGate
 import dev.cognitech.mimic.core.BenchmarkSession
 import dev.cognitech.mimic.core.BenchmarkSnapshot
 import dev.cognitech.mimic.core.BenchmarkVerdict
+import dev.cognitech.mimic.core.DebugLog
 import dev.cognitech.mimic.core.FaceBackend
+import dev.cognitech.mimic.core.LiveSessionCollector
+import dev.cognitech.mimic.core.benchmarkEventFields
 import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.core.Settings
 import dev.cognitech.mimic.core.formatBenchmarkLogLine
@@ -76,6 +84,42 @@ private enum class Tab(val label: String) {
     LIVE("Live"), BENCHMARK("Benchmark"), CALIBRATE("Calibrate"), SETTINGS("Settings"),
 }
 
+/**
+ * One-tap debug log export: writes the single JSONL file and opens
+ * the system share sheet. The log holds measurements/aggregates
+ * only — no camera frames, audio, landmarks, or identity data.
+ */
+@Composable
+private fun ExportDebugLogButton() {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf<String?>(null) }
+    Column {
+        Button(onClick = {
+            runCatching {
+                val file = DebugLog.exportFile(context)
+                val uri = FileProvider.getUriForFile(
+                    context, "${context.packageName}.fileprovider", file,
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "Export debug log"))
+                status = "exported ${file.name} (${file.length()} bytes)"
+            }.onFailure { status = "export failed: ${it.message}" }
+        }) { Text("Export debug log") }
+        Text(
+            "Single JSONL file: benchmark sessions, Live summaries, " +
+                "sync quality, device/app info. No images, no audio, " +
+                "no landmarks, no identity information.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 @Composable
 fun MimicApp() {
     MaterialTheme(
@@ -86,6 +130,10 @@ fun MimicApp() {
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             val context = LocalContext.current
+            LaunchedEffect(Unit) {
+                DebugLog.init(context)
+                DebugLog.record("app_start")
+            }
             var hasPermission by remember {
                 mutableStateOf(
                     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -155,16 +203,16 @@ fun MimicApp() {
 private fun createFaceSource(
     context: Context,
     backend: FaceBackend,
-    useGpu: Boolean,
+    delegate: AccelerationDelegate,
     onError: (String) -> Unit,
     onFrameTiming: ((Double, Double, Double) -> Unit)? = null,
 ): CameraFrameFaceSource = when (backend) {
     FaceBackend.MEDIAPIPE -> MediaPipeFaceSource(
-        context = context, onError = onError, useGpu = useGpu,
+        context = context, onError = onError, delegate = delegate,
         onFrameTiming = onFrameTiming,
     )
     FaceBackend.GNM_GLR -> GnmGlrFaceSource(
-        context = context, precision = GlrPrecision.FP16, useGpu = useGpu,
+        context = context, precision = GlrPrecision.FP16, delegate = delegate,
         onError = onError, onFrameTiming = onFrameTiming,
     )
 }
@@ -200,12 +248,42 @@ private fun BackendSelector(
     }
 }
 
+/** Acceleration delegate dropdown: CPU-XNNPACK / GPU / NNAPI (NPU). */
+@Composable
+private fun DelegateSelector(
+    delegate: AccelerationDelegate,
+    enabled: Boolean = true,
+    onSelect: (AccelerationDelegate) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = Modifier.background(Color.White.copy(alpha = 0.92f)),
+        ) { Text("Delegate: ${delegate.label}  v", color = Indigo) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AccelerationDelegate.entries.forEach { d ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            (if (d == delegate) "✓ " else "  ") + d.label,
+                            color = if (d == delegate) Vermillion else Indigo,
+                        )
+                    },
+                    onClick = { open = false; if (d != delegate) onSelect(d) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LiveScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     var backend by remember { mutableStateOf(settings.faceBackend) }
-    val gpuEnabled = remember { settings.gpuAcceleration }
+    val delegate = remember { settings.accelerationDelegate }
     var latest by remember { mutableStateOf<FaceObservation?>(null) }
     var emotion by remember { mutableStateOf<EmotionEstimate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -232,17 +310,47 @@ private fun LiveScreen() {
     }
     // Rebuilt on backend switch; old source is closed by the
     // DisposableEffect below (GLR close waits out in-flight inference).
-    val source = remember(backend, gpuEnabled) {
-        createFaceSource(context, backend, gpuEnabled, onError = { error = it })
+    val source = remember(backend, delegate) {
+        createFaceSource(context, backend, delegate, onError = { error = it })
     }
+    // Debug-log Live summary: aggregates only, flushed on backend
+    // switch / leaving the tab. No frames or landmarks are kept.
+    val collector = remember(backend, delegate) {
+        LiveSessionCollector(System.currentTimeMillis())
+    }
+    val currentOverlay by rememberUpdatedState(overlay)
     DisposableEffect(source) {
         latest = null; emotion = null; error = null; engine.clearFace()
         source.start { obs ->
             latest = obs
             engine.onFace(obs)
-            emotion = engine.estimate(obs.timestampMs)
+            val est = engine.estimate(obs.timestampMs)
+            emotion = est
+            collector.recordFrame(
+                atMs = obs.timestampMs,
+                backend = backend.name,
+                delegate = source.delegateLabel,
+                overlayMode = currentOverlay.name,
+                hasFace = obs.landmarks.isNotEmpty(),
+                landmarks = obs.landmarks.size / 3,
+                timing = obs.timing,
+            )
+            est?.let {
+                collector.recordEmotion(
+                    probabilities = it.probabilities.mapKeys { (label, _) -> label.name },
+                    topLabel = it.topLabel.name,
+                    valence = it.valence,
+                    arousal = it.arousal,
+                    confidence = it.confidence,
+                )
+            }
         }
-        onDispose { source.stop(); source.close() }
+        onDispose {
+            source.stop(); source.close()
+            collector.summaryFields(System.currentTimeMillis())?.let { fields ->
+                DebugLog.record("live_session", fields)
+            }
+        }
     }
     val mic = remember { MicAudioSource() }
     DisposableEffect(Unit) {
@@ -364,7 +472,7 @@ private fun LiveScreen() {
 private fun BenchmarkScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    var gpuEnabled by remember { mutableStateOf(settings.gpuAcceleration) }
+    var delegate by remember { mutableStateOf(settings.accelerationDelegate) }
     var backend by remember { mutableStateOf(settings.faceBackend) }
     var running by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf<BenchmarkSnapshot?>(null) }
@@ -372,12 +480,16 @@ private fun BenchmarkScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var delegateStatus by remember { mutableStateOf("not started") }
     var lastLogMs by remember { mutableLongStateOf(0L) }
+    // Thermal-status series for the debug log (elapsedMs -> status).
+    val thermalSamples = remember(running, delegate, backend) {
+        mutableListOf<Pair<Long, Int>>()
+    }
     fun configLabel(delegate: String): String = when (backend) {
         FaceBackend.MEDIAPIPE -> "mediapipe-478-$delegate"
         FaceBackend.GNM_GLR -> "glr-fp16-$delegate"
     }
-    val session = remember(running, gpuEnabled, backend) { BenchmarkSession() }
-    val source = remember(running, gpuEnabled, backend) {
+    val session = remember(running, delegate, backend) { BenchmarkSession() }
+    val source = remember(running, delegate, backend) {
         if (!running) {
             null
         } else {
@@ -385,7 +497,7 @@ private fun BenchmarkScreen() {
             createFaceSource(
                 context = context,
                 backend = backend,
-                useGpu = gpuEnabled,
+                delegate = delegate,
                 onError = { error = it },
                 onFrameTiming = { pre, infer, total ->
                     val now = android.os.SystemClock.elapsedRealtime()
@@ -397,6 +509,14 @@ private fun BenchmarkScreen() {
                     if (now - lastLogMs >= 5_000L) {
                         lastLogMs = now
                         Log.i("MimicBenchmark", formatBenchmarkLogLine(config, snap))
+                        val pm = context.getSystemService(Context.POWER_SERVICE)
+                            as? PowerManager
+                        if (pm != null &&
+                            android.os.Build.VERSION.SDK_INT >= 29
+                        ) {
+                            thermalSamples += snap.elapsedMs to
+                                pm.currentThermalStatus
+                        }
                     }
                 },
             ).also { src -> ref = src; src.start { }; delegateStatus = src.delegateLabel }
@@ -415,6 +535,21 @@ private fun BenchmarkScreen() {
                         Log.i(
                             "MimicBenchmark",
                             "FINAL " + formatBenchmarkLogLine(configLabel(src.delegateLabel), snap),
+                        )
+                        DebugLog.record(
+                            "benchmark_session",
+                            benchmarkEventFields(
+                                backend = backend.name,
+                                requestedDelegate = delegate.name,
+                                actualDelegate = src.delegateLabel,
+                                precision = if (backend == FaceBackend.GNM_GLR) {
+                                    GlrPrecision.FP16.name
+                                } else {
+                                    "n/a"
+                                },
+                                snapshot = snap,
+                                thermalSamples = thermalSamples.toList(),
+                            ),
                         )
                     }
                 } catch (e: Exception) {
@@ -454,17 +589,25 @@ private fun BenchmarkScreen() {
             Text(
                 when (backend) {
                     FaceBackend.MEDIAPIPE ->
-                        "MediaPipe Face Landmarker · 478 landmarks + 52 blendshapes · CPU / GPU delegate"
+                        "MediaPipe Face Landmarker · 478 landmarks + 52 blendshapes · CPU / GPU (NNAPI unsupported, falls back)"
                     FaceBackend.GNM_GLR ->
-                        "GNM GLR · 729 landmarks · Precision: fp16 · XNNPACK CPU / GPU delegate"
+                        "GNM GLR · 729 landmarks · Precision: fp16 · CPU-XNNPACK / GPU / NNAPI (NPU) delegate"
                 },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("GPU acceleration (enable on device)", Modifier.weight(1f))
-                Switch(checked = gpuEnabled, onCheckedChange = {
-                    gpuEnabled = it; settings.gpuAcceleration = it
-                })
+                DelegateSelector(delegate, enabled = !running) { d ->
+                    delegate = d; settings.accelerationDelegate = d
+                    snapshot = null; error = null; delegateStatus = "not started"
+                }
+                if (running) Text("  stop session to switch delegate")
             }
+            Text(
+                "Three-way comparison: run each delegate >=3 min. " +
+                    "NNAPI routes to the vendor NPU/DSP when the driver " +
+                    "partitions ops onto it; the status line shows the " +
+                    "actual path and any fallback reason.",
+                style = MaterialTheme.typography.bodySmall,
+            )
             Text(
                 "Records benchmark session data (fps / latency / thermal " +
                     "throttling) — not video. Camera frames are never stored.",
@@ -474,6 +617,8 @@ private fun BenchmarkScreen() {
             // gives the fallback reason when GPU was requested.
             Text(
                 "Delegate: " + when {
+                    delegateStatus == "nnapi" ->
+                        "NNAPI delegate active (NPU/DSP if driver partitions)"
                     delegateStatus == "gpu" -> "GPU delegate active"
                     delegateStatus == "cpu" -> "CPU (GPU off)"
                     delegateStatus == "cpu-xnnpack" -> "CPU-XNNPACK (GPU off)"
@@ -484,13 +629,16 @@ private fun BenchmarkScreen() {
                         "CPU fallback — " + delegateStatus.removePrefix("cpu-")
                     else -> delegateStatus
                 },
-                color = if (delegateStatus == "gpu") Color(0xFF1B7A43) else Indigo,
+                color = if (delegateStatus == "gpu" || delegateStatus == "nnapi")
+                        Color(0xFF1B7A43) else Indigo,
             )
             // Keep the final snapshot visible after Stop so the
             // sustained fps / verdict can be read; cleared on start.
             Button(onClick = { if (!running) snapshot = null; running = !running }) {
                 Text(if (running) "Stop session" else "Record session")
             }
+            Spacer(Modifier.height(8.dp))
+            ExportDebugLogButton()
             Spacer(Modifier.height(10.dp))
             val snap = snapshot
             if (running && (snap == null || snap.frames == 0)) {
@@ -599,7 +747,7 @@ private fun CalibrateScreen() {
 private fun SettingsScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    var gpu by remember { mutableStateOf(settings.gpuAcceleration) }
+    var delegate by remember { mutableStateOf(settings.accelerationDelegate) }
     var backend by remember { mutableStateOf(settings.faceBackend) }
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -616,10 +764,34 @@ private fun SettingsScreen() {
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("GPU acceleration", Modifier.weight(1f))
-            Switch(checked = gpu, onCheckedChange = {
-                gpu = it; settings.gpuAcceleration = it
-            })
+            Text("Acceleration delegate", Modifier.weight(1f))
+            DelegateSelector(delegate) { d ->
+                delegate = d; settings.accelerationDelegate = d
+            }
+        }
+        Text(
+            "CPU-XNNPACK is the default. GPU / NNAPI (vendor NPU via " +
+                "NNAPI driver, GLR backend) are opt-in on device; " +
+                "compare all three on the Benchmark tab.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("Debug log", style = MaterialTheme.typography.titleMedium, color = Indigo)
+        Text(
+            "Real-device data collection for development: benchmark " +
+                "sessions (delegate, fps/latency/thermal series), Live " +
+                "session summaries, timestamp sync quality, device/app " +
+                "info — structured JSONL, exported as one file only " +
+                "when you tap Export. No images, no audio, no " +
+                "landmarks, no identity information.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        ExportDebugLogButton()
+        Spacer(Modifier.height(8.dp))
+        var cleared by remember { mutableStateOf(false) }
+        TextButton(onClick = { DebugLog.clear(); cleared = true }) {
+            Text(if (cleared) "Debug log cleared" else "Clear debug log", color = Vermillion)
         }
         Spacer(Modifier.height(16.dp))
         Text("Privacy", style = MaterialTheme.typography.titleMedium, color = Indigo)

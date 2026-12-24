@@ -14,11 +14,14 @@ selection is persisted and switching rebuilds the face source.
 1. Install the debug APK (built on pop-os; GitHub Actions is not used).
 2. Grant camera permission. In the Benchmark tab select the backend
    (MediaPipe 478 or GNM GLR 729; stop the session to switch).
-   Leave "GPU acceleration" OFF for the CPU path (GLR: fp16 +
-   XNNPACK, 4 threads), ON for the GPU path (fp16 + GPU delegate;
-   the Delegate line shows what actually ran — a
-   `CPU-XNNPACK fallback` label means that run is a CPU run, not a
-   GPU result).
+   Pick the acceleration delegate for a three-way comparison:
+   CPU-XNNPACK (GLR fp16 + XNNPACK, 4 threads), GPU (fp16 + GPU
+   delegate), or NNAPI (fp16 + NNAPI delegate; partitions route to
+   the vendor NPU/DSP when the driver supports them, unsupported
+   ops fall back inside NNAPI — MediaPipe has no NNAPI delegate
+   and runs CPU with an explicit label). The Delegate line shows
+   what actually ran — a `CPU-XNNPACK fallback` label means that
+   run is a CPU run, not a GPU/NNAPI result.
 3. Tap "Record session". Frames go to the selected backend (GLR:
    fp16 asset; falls back to fp32 asset if the fp16 asset was not
    generated at build time — check the label / build log before
@@ -56,9 +59,11 @@ record the device class with the number.
 
 ## Device checklist (first real-device run)
 
-- [ ] CPU path (GPU off), >=3 min, FINAL line captured
-- [ ] GPU path (GPU on), >=3 min, FINAL line captured,
+- [ ] CPU-XNNPACK path, >=3 min, FINAL line captured
+- [ ] GPU path, >=3 min, FINAL line captured,
       label confirms `glr-fp16-gpu` (not the unsupported fallback)
+- [ ] NNAPI path, >=3 min, FINAL line captured,
+      label confirms `glr-fp16-nnapi` (not the init-failed fallback)
 - [ ] fp16 asset confirmed present (not fp32 fallback)
 - [ ] Bucket series inspected for thermal decay; throttle ratio noted
 - [ ] Device / SoC / Android / charging state recorded

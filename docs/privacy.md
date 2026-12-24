@@ -16,3 +16,18 @@ policy promise:
   (photos for fitting), where, and how long it is retained.
 - **Exports are user-initiated.** Video and blendshape-curve exports happen
   only when the user taps export, to a destination the user picks.
+
+## Debug log export (2026-12-24)
+
+For real-device development data, the app keeps an on-device debug
+log (`core/DebugLog.kt`): structured JSONL events — benchmark
+sessions (backend, requested/actual delegate, precision, fps and
+latency summaries, 10 s bucket fps series, thermal-status samples,
+verdict), Live session summaries (backend, overlay modes, frame
+counts/fps, emotion probability aggregates, timestamp sync quality),
+and an export header (device model, Android version, SoC, app
+version). It never records camera frames, audio, landmarks, or
+identity information, and it leaves the device only when the user
+taps **Export debug log** (Benchmark or Settings tab) and picks a
+destination in the share sheet. The log is size-capped, stored in
+app-private storage, and clearable in Settings.

@@ -2,6 +2,7 @@ package dev.cognitech.mimic.base
 
 import android.content.Context
 import android.graphics.Bitmap
+import dev.cognitech.mimic.core.AccelerationDelegate
 import dev.cognitech.mimic.tracking.FaceObservation
 import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 
@@ -13,7 +14,7 @@ import dev.cognitech.mimic.tracking.MediaPipeFaceTracker
 class MediaPipeFaceSource(
     context: Context,
     private val onError: (String) -> Unit,
-    useGpu: Boolean = false,
+    private val delegate: AccelerationDelegate = AccelerationDelegate.CPU_XNNPACK,
     /**
      * Optional per-frame timing hook for benchmark mode:
      * (preprocessMs, inferenceMs, totalMs). MediaPipe reports only
@@ -38,10 +39,15 @@ class MediaPipeFaceSource(
             result.observation?.let { listener?.invoke(it) }
         },
         onError = onError,
-        useGpu = useGpu,
+        useGpu = delegate == AccelerationDelegate.GPU,
     )
 
-    override val delegateLabel: String get() = tracker.delegateLabel
+    // MediaPipe Tasks exposes CPU/GPU delegates only; an NNAPI
+    // request runs CPU and the label says so (benchmark honesty).
+    override val delegateLabel: String
+        get() = if (delegate == AccelerationDelegate.NNAPI &&
+            tracker.delegateLabel == "cpu"
+        ) "cpu-nnapi-unsupported-mediapipe" else tracker.delegateLabel
 
     override fun start(listener: (FaceObservation) -> Unit) {
         this.listener = listener

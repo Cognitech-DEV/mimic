@@ -121,3 +121,8 @@ nice 10). No Mimic ports, cron, or systemd units.
 - 2026-12-24 12:01 JST: ledger created (phase 2 pair 1A). Baseline
   above. Phase-2 LFS completion + full extraction started;
   increments appended below on completion.
+- 2026-12-24 12:0x JST: debug-log export + NNAPI three-delegate
+  build (`:app:lintDebug :app:testDebugUnitTest :app:assembleDebug`)
+  in existing `~/mimic-build` tree; APK copied out to dev workspace.
+  No new directories, downloads, ports, or services; build outputs
+  under `~/mimic-build/mimic-repo/app/` covered by §1 restore.

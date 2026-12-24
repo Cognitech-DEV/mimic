@@ -3,12 +3,14 @@ package dev.cognitech.mimic.base
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
+import dev.cognitech.mimic.core.AccelerationDelegate
 import dev.cognitech.mimic.core.GlrPrecision
 import dev.cognitech.mimic.solver.GlrExpressionSolver
 import dev.cognitech.mimic.tracking.FaceObservation
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
+import org.tensorflow.lite.nnapi.NnApiDelegate
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,8 +22,8 @@ import java.nio.channels.FileChannel
  * Model assets are fetched at build time (fp32 official, SHA-pinned);
  * fp16/int8 assets are weight-only quantized variants produced by
  * harness/glr_quantize.py and selected by [GlrPrecision] for runtime
- * precision switching. GPU delegate only when the user enabled GPU
- * acceleration in settings; CPU otherwise. Landmarks are emitted in
+ * precision switching. Acceleration delegate (CPU-XNNPACK / GPU /
+ * NNAPI-NPU) is user-selected; fallbacks are labelled, never silent. Landmarks are emitted in
  * input-pixel coordinates normalized to 0..1; blendshapes are empty
  * (GLR has none) and expression coefficients (383) are fitted per
  * frame by [GlrExpressionSolver] (warm-started ALS).
@@ -29,7 +31,7 @@ import java.nio.channels.FileChannel
 class GnmGlrFaceSource(
     private val context: Context,
     private val precision: GlrPrecision,
-    private val useGpu: Boolean,
+    private val delegate: AccelerationDelegate = AccelerationDelegate.CPU_XNNPACK,
     private val onError: (String) -> Unit,
     /**
      * Optional per-frame timing hook for benchmark mode:
@@ -40,7 +42,11 @@ class GnmGlrFaceSource(
 ) : CameraFrameFaceSource {
 
     /** Path actually in use, for benchmark labelling. Set in [start]. */
-    override var delegateLabel: String = if (useGpu) "gpu-requested" else "cpu-xnnpack"
+    override var delegateLabel: String = when (delegate) {
+        AccelerationDelegate.CPU_XNNPACK -> "cpu-xnnpack"
+        AccelerationDelegate.GPU -> "gpu-requested"
+        AccelerationDelegate.NNAPI -> "nnapi-requested"
+    }
         private set
     override val capabilities = FaceSourceCapabilities(
         sourceId = "gnm-glr-edge-xxs-${precision.name.lowercase()}",
@@ -54,6 +60,7 @@ class GnmGlrFaceSource(
     private var interpreter: Interpreter? = null
     private var solver: GlrExpressionSolver? = null
     private var gpuDelegate: GpuDelegate? = null
+    private var nnApiDelegate: NnApiDelegate? = null
 
     /**
      * Guards interpreter/delegate lifetime: onFrame runs on the camera
@@ -85,24 +92,44 @@ class GnmGlrFaceSource(
             // the development default); measured on host in
             // results/experiment-matrix/ (pair 3). Phone fps unverified.
             fun cpuOptions() = Interpreter.Options().setNumThreads(4).setUseXNNPACK(true)
-            if (useGpu && CompatibilityList().isDelegateSupportedOnThisDevice) {
-                try {
-                    gpuDelegate = GpuDelegate()
-                    interpreter = Interpreter(
-                        model, cpuOptions().addDelegate(gpuDelegate),
-                    )
-                    delegateLabel = "gpu"
-                } catch (e: Exception) {
-                    // GPU requested and nominally supported, but delegate
-                    // creation/init failed: fall back, label says why.
-                    runCatching { gpuDelegate?.close() }
-                    gpuDelegate = null
-                    interpreter = Interpreter(model, cpuOptions())
-                    delegateLabel = "cpu-xnnpack-gpu-init-failed: ${e.message}"
-                }
-            } else {
-                if (useGpu) delegateLabel = "cpu-xnnpack-gpu-unsupported"
+            fun fallback(reason: String) {
                 interpreter = Interpreter(model, cpuOptions())
+                delegateLabel = "cpu-xnnpack-$reason"
+            }
+            when (delegate) {
+                AccelerationDelegate.CPU_XNNPACK ->
+                    interpreter = Interpreter(model, cpuOptions())
+                AccelerationDelegate.GPU ->
+                    if (!CompatibilityList().isDelegateSupportedOnThisDevice) {
+                        fallback("gpu-unsupported")
+                    } else try {
+                        gpuDelegate = GpuDelegate()
+                        interpreter = Interpreter(
+                            model, cpuOptions().addDelegate(gpuDelegate),
+                        )
+                        delegateLabel = "gpu"
+                    } catch (e: Exception) {
+                        runCatching { gpuDelegate?.close() }
+                        gpuDelegate = null
+                        fallback("gpu-init-failed: ${e.message}")
+                    }
+                AccelerationDelegate.NNAPI -> try {
+                    // NNAPI routes partitions to the vendor NPU/DSP
+                    // driver when present; unsupported ops fall back
+                    // inside NNAPI itself. No XNNPACK alongside: one
+                    // delegate owns partitioning for a clean comparison.
+                    nnApiDelegate = NnApiDelegate()
+                    interpreter = Interpreter(
+                        model,
+                        Interpreter.Options().setNumThreads(4)
+                            .addDelegate(nnApiDelegate),
+                    )
+                    delegateLabel = "nnapi"
+                } catch (e: Exception) {
+                    runCatching { nnApiDelegate?.close() }
+                    nnApiDelegate = null
+                    fallback("nnapi-init-failed: ${e.message}")
+                }
             }
         } catch (e: Exception) {
             onError("GLR init failed: ${e.message}")
@@ -230,6 +257,12 @@ class GnmGlrFaceSource(
                 onError("GLR delegate close failed: ${e.message}")
             }
             gpuDelegate = null
+            try {
+                nnApiDelegate?.close()
+            } catch (e: Exception) {
+                onError("GLR NNAPI delegate close failed: ${e.message}")
+            }
+            nnApiDelegate = null
         }
     }
 
