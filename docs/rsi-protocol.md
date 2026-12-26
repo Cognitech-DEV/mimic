@@ -220,30 +220,18 @@ A change that improves accuracy while worsening false alarms,
 switch rate, or ECE is a Pareto trade to be reviewed at pair close,
 not an improvement to be announced.
 
-## Licence-tier gate (Kiji, 2026-12-26)
+## Licence provenance + weights publication (Kiji, 2026-12-26, revised)
 
-Mimic's own output ships under **MIT** (relicensed 2026-12-26;
-earlier Apache 2.0 versions keep their irrevocable grant). Data,
-models and dependencies are tiered in
-[license-policy.md](license-policy.md) and
-[data-protocol.md](data-protocol.md):
-
-- **Tier A** (permissive + attribution) may train shipped weights.
-- **Tier B** (NC / SA / research-only) is **test-only**: certification,
-  evaluation and research reference; never trains shipped weights,
-  derived data never enters the repo, aggregate metrics only.
-- Unverified licence: not downloaded, not used, not registered as a
-  candidate until the licence text is read on an official record.
-
-Registry consequence: every candidate experiment row states the tier
-of its training data and of any pretrained component it depends on.
-A row whose training path touches Tier B may still run as research,
-but its verdict can never be "adopted for shipping" — adoption for
-shipping requires a Tier A retrain, registered as its own row with
-its own prediction. Certification (T1) may use Tier B corpora as
-test data; that does not contaminate the shipped artifact, because
-nothing is fit to them (anti-Goodhart rule 1 already forbids fitting
-to T1).
+Code ships under **MIT**; weights inherit upstream licences
+([license-policy.md](license-policy.md)). Tier A/B are provenance
+labels, not a training ban: Tier B data may train, and the product
+carries its upstream terms (NC/SA/research). Registry consequence:
+every experiment row states its training-data tier, and on
+completion the run publishes weights + model card to `weights/` in
+the same commit — the only gate is the redistribution check
+(withheld + reason on the card if upstream terms forbid sharing).
+Certification (T1) still forbids fitting to the certification set
+(anti-Goodhart rule 1); that is a validity rule, not a licence one.
 
 ## Relation to the existing loop and pair rules
 

@@ -71,17 +71,17 @@ never a rendered character.
 
 ## Data and licensing
 
-- Licence tiers (Kiji, 2026-12-26; docs/license-policy.md): output
-  ships MIT. Tier A (CC BY/CC0/MIT/Apache/BSD, attribution in NOTICE)
-  may train shipped weights. Tier B (NC/SA/research-only, incl.
-  RAVDESS CC BY-NC-SA and CaFE) is test-only: never trains shipped
-  weights, derived data never committed, aggregate metrics only.
-  Unverified licence = not downloaded, not used. CREMA-D (ODbL/DbCL)
-  is Tier B for shipped weights unless license-policy.md adjudicates
-  it clean Tier A.
-- Model weights are never committed (`*.tflite`, `*.task`, `*.npz`
-  gitignored). Fetch at build time from the official source with
-  pinned SHA-256 verification (MediaPipe model, GLR).
+- Licence provenance (Kiji, 2026-12-26 revised; docs/license-policy.md):
+  open-source, non-commercial intent; code MIT, weights inherit
+  upstream data/base licences, labelled per file. Tier A/B are
+  provenance labels, not a training ban. Raw data/derived fixtures
+  never committed. Unverified licence = not downloaded, not used.
+- Every training run publishes weights + model card in `weights/`
+  in the same commit as its results (redistribution check is the
+  only gate; >50 MB via Git LFS or card-only). Upstream base models
+  (`*.tflite`, `*.task`, `*.npz`) are never committed: fetch at
+  build time from the official source with pinned SHA-256
+  verification (MediaPipe model, GLR).
 - fp8 has no LiteRT Android runtime path; simulation only.
 
 ## Privacy

@@ -4,11 +4,12 @@ Mimic's own code and documentation are licensed under the MIT License
 (see `LICENSE`; versions before 2026-12-26 were Apache License 2.0, and
 that grant remains irrevocable for those versions). It builds on the
 following third-party components, which remain under their own licences
-(mostly Apache License 2.0) and are not re-labelled MIT. Data licensing
-tiers (Tier A permissive-with-attribution vs Tier B test-only) are
-defined in `docs/license-policy.md`. Model weights and other binary assets are not stored
-in this repository; they are fetched from upstream at pinned versions with
-SHA-256 verification (see `tools/asset-pipeline/`).
+(mostly Apache License 2.0) and are not re-labelled MIT. Data licence
+tiers are provenance labels defined in `docs/license-policy.md`:
+weights inherit upstream licences and are published with model
+cards in `weights/`. Upstream base models are fetched from their
+official sources at pinned versions with SHA-256 verification (see
+`tools/asset-pipeline/`), not redistributed here.
 
 ## GNM (Generative aNthropometric Model)
 
@@ -61,19 +62,18 @@ SHA-256 verification (see `tools/asset-pipeline/`).
 
 ---
 
-## Training / test data attribution (Tier A)
+## Training / test data attribution
 
 - **Emozionalmente** (Italian emotional speech, Catania, Wilke &
-  Garzotto, IEEE TASLP 2025): CC BY 4.0, DOI 10.5281/zenodo.12616095,
-  https://www.openslr.org/161/ . Tier A: may train shipped weights.
-- **EmoDB** (German emotional speech): CC BY 4.0 per Zenodo record
-  7447302. Tier A: may train shipped weights, with attribution.
-
-Tier B data (RAVDESS, CaFE, CREMA-D for shipped weights, OGVC, MEAD)
-is test/dev-only and never trains shipped weights; see
-`docs/license-policy.md` for the full audit, including the CREMA-D
-ODbL/DbCL adjudication and emotion2vec (FunASR custom licence,
-Tier B, not shipped).
+  Garzotto, IEEE TASLP 2025): CC BY 4.0, DOI 10.5281/zenodo.12616095.
+- **EmoDB** (German emotional speech): CC BY 4.0, Zenodo 7447302.
+- **CREMA-D** (Cao et al. 2014): ODbL 1.0 / DbCL 1.0. Published
+  CREMA-D-trained weights inherit these terms (see `weights/`).
+- Tier B corpora (RAVDESS, CaFE CC BY-NC-SA; OGVC, MEAD, ESD
+  research terms): may train; derived weights inherit upstream
+  terms and are shared only where redistribution is permitted —
+  see `docs/license-policy.md`. emotion2vec weights are under the
+  FunASR custom licence; not trained on or shipped so far.
 
 ## Harness / test-only components
 

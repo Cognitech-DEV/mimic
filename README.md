@@ -458,24 +458,21 @@ around them.
 
 ## License and data provenance
 
-Mimic's own code, documentation and research output are MIT
-(`LICENSE`; versions before 2026-12-26 were Apache 2.0, irrevocable
-for those versions). Third-party components keep their licences
+Mimic is an open-source research project with non-commercial
+intent. Its own code and documentation are MIT (`LICENSE`; versions
+before 2026-12-26 were Apache 2.0, irrevocable for those versions)
+— note MIT itself permits commercial use of the code by others;
+restrictions live in specific upstream-derived weights, not the
+project. Third-party components keep their licences
 (GNM/MediaPipe/LiteRT/AndroidX Apache 2.0; see
-`THIRD_PARTY_NOTICES.md`). Data follows a two-tier rule
-(`docs/license-policy.md`): **Tier A** permissive-with-attribution
-data may train shipped weights — currently Emozionalmente and EmoDB
-(both CC BY 4.0, attributed in `NOTICE`); **Tier B** restricted data
-(CREMA-D ODbL/DbCL, RAVDESS and CaFE CC BY-NC-SA, OGVC/MEAD/ESD
-research-only) is test/certification and research reference only,
-never shipped-weight training. Fine-tuning or distilling a
-Tier B-trained model on Tier A data does not launder it; shipped
-weights are retrained from scratch (or Tier A-only initialization)
-on Tier A data. The currently shipped classifier weights were
-trained on CREMA-D and are **not claimed as clean MIT**; the final
-shipped weights will be the Tier A from-scratch retrain (audio
-first; the face branch awaits a confirmed Tier A AV corpus or
-self-collected data).
+`THIRD_PARTY_NOTICES.md`). **Weights inherit their upstream
+data/base licences** and are published with model cards in
+[`weights/`](weights/README.md): every training run shares its
+weights there, labelled per file (e.g. CREMA-D-trained weights are
+ODbL/DbCL-encumbered, not MIT; Emozionalmente/EmoDB CC BY 4.0
+training is attribution-only). Tier labels and the redistribution
+check are defined in `docs/license-policy.md`. Raw data and derived
+fixtures never enter this repo.
 
 ## References
 

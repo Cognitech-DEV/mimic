@@ -12,25 +12,20 @@ See THIRD_PARTY_NOTICES.md for details.
 Mimic is not affiliated with or endorsed by Google. GNM is a Google
 open-source project; this app is an independent client of it.
 
-Tier A training/test data (permissive, attribution; see
-docs/license-policy.md):
+Training/test data attribution (see docs/license-policy.md;
+weights inherit upstream licences and are published with model
+cards in weights/):
 - Emozionalmente, CC BY 4.0, DOI 10.5281/zenodo.12616095
   (Catania, Wilke & Garzotto, IEEE TASLP 2025).
-- EmoDB (Burkhardt, Paeschke, Kienast, Sendlmeier, Weiss,
-  TU-Berlin; Interspeech 2005), CC BY 4.0, DOI 10.5281/zenodo.7447302.
+- EmoDB (Burkhardt et al., TU-Berlin; Interspeech 2005),
+  CC BY 4.0, DOI 10.5281/zenodo.7447302.
+- CREMA-D (Cao et al., IEEE Trans. Affective Computing 2014),
+  ODbL 1.0 / DbCL 1.0, https://github.com/CheyneyComputerScience/CREMA-D
 
 Emotion classifier weights (app/src/main/assets/phase2_models.bin,
-phase-2 main config trained on CREMA-D actors 1001-1080;
-app/src/main/assets/emotion_classifier.json, actors 1011-1015;
-app/src/main/assets/gnm_emotion_classifier.json, actors 1001-1015)
-were trained on CREMA-D (Cao et al., IEEE Trans.
-Affective Computing 2014), under the Open Database License (ODbL) /
-Database Contents License (DbCL). Attribution: CREMA-D dataset,
-https://github.com/CheyneyComputerScience/CREMA-D
-Under docs/license-policy.md CREMA-D is Tier B for shipped weights:
-these weights are not claimed as clean MIT and are to be retrained on
-Tier A data (or covered by written confirmation) before an MIT
-release. Fine-tuning or distilling these weights on Tier A data
-would not make them clean MIT (see docs/license-policy.md); the
-final shipped weights will be retrained from scratch on Tier A data
-only. No RAVDESS data was used for shipped weights.
+emotion_classifier.json, gnm_emotion_classifier.json; copies with
+model cards in weights/) were trained on CREMA-D and inherit its
+ODbL/DbCL terms; they are not MIT. Mimic code is MIT, which permits
+commercial use of the code; upstream-derived weights carry their
+own restrictions per model card. No RAVDESS data was used for the
+shipped weights.

@@ -810,3 +810,29 @@ prediction error -2.3pt, kill criterion not triggered. Population
 (no enrollment) collapses to 25.2%: enrollment is mandatory for an
 audio-led shipped config. FEAR recall 9% cross-lingual.
 results/tier-a-audio-retrain/.
+
+## 2026-12-26 — Inherit upstream licences; publish all training weights (Kiji, supersedes MIT-clean rule)
+
+Kiji revised the licence direction same day: Mimic is an
+open-source project with no commercial plan, so stop optimising
+for MIT-clean weights — inherit upstream licences instead, and
+share every training's weights publicly in the repo. Implemented:
+code stays MIT (with the plain note that MIT permits others'
+commercial use of the code; restrictions live in upstream-derived
+weights, no project-wide non-commercial claim); Tier A/B demoted
+to provenance labels, Tier B training ban cancelled; derived
+weights inherit upstream terms (RAVDESS/CaFE CC BY-NC-SA sharing,
+CREMA-D ODbL/DbCL attribution + encumbered downstream,
+research-only no-redistribution corpora withheld with reason,
+emotion2vec per FunASR terms); raw data/fixtures still never
+committed. `weights/` created with model cards: published
+phase2-models-v2 (1,603,013 B), emotion-classifier-blendshape
+(18,968 B), gnm-emotion-classifier (20,286 B) — all CREMA-D,
+copies of app assets with SHA-256; phase2-pair2-both-new and
+tier-a-audio cards marked not-persisted (trained in memory,
+metrics only — bookkeeping gap, reproducible via harness scripts).
+Going forward every training run publishes weights + card in the
+same commit; redistribution check is the only gate; >50 MB via
+LFS or card-only. Docs updated: license-policy (rewritten),
+README License section, NOTICE, THIRD_PARTY_NOTICES, data-protocol,
+rsi-protocol licence gate, AGENTS.md.
