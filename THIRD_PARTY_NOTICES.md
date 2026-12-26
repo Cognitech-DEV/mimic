@@ -1,7 +1,12 @@
 # Third-Party Notices
 
-Mimic is licensed under the Apache License 2.0. It builds on the following
-third-party components. Model weights and other binary assets are not stored
+Mimic's own code and documentation are licensed under the MIT License
+(see `LICENSE`; versions before 2026-12-26 were Apache License 2.0, and
+that grant remains irrevocable for those versions). It builds on the
+following third-party components, which remain under their own licences
+(mostly Apache License 2.0) and are not re-labelled MIT. Data licensing
+tiers (Tier A permissive-with-attribution vs Tier B test-only) are
+defined in `docs/license-policy.md`. Model weights and other binary assets are not stored
 in this repository; they are fetched from upstream at pinned versions with
 SHA-256 verification (see `tools/asset-pipeline/`).
 
@@ -56,5 +61,29 @@ SHA-256 verification (see `tools/asset-pipeline/`).
 
 ---
 
+## Training / test data attribution (Tier A)
+
+- **Emozionalmente** (Italian emotional speech, Catania, Wilke &
+  Garzotto, IEEE TASLP 2025): CC BY 4.0, DOI 10.5281/zenodo.12616095,
+  https://www.openslr.org/161/ . Tier A: may train shipped weights.
+- **EmoDB** (German emotional speech): CC BY 4.0 per Zenodo record
+  7447302. Tier A: may train shipped weights, with attribution.
+
+Tier B data (RAVDESS, CaFE, CREMA-D for shipped weights, OGVC, MEAD)
+is test/dev-only and never trains shipped weights; see
+`docs/license-policy.md` for the full audit, including the CREMA-D
+ODbL/DbCL adjudication and emotion2vec (FunASR custom licence,
+Tier B, not shipped).
+
+## Harness / test-only components
+
+- scikit-learn (BSD-3-Clause), librosa (ISC), LightGBM (MIT),
+  XGBoost (Apache-2.0): research harness tools, not shipped in the app.
+- JUnit 4.13.2 (EPL-1.0): test dependency only, not in shipped binaries.
+- CameraX camera-core includes libyuv (BSD-3-Clause) parts.
+
+---
+
 If you redistribute Mimic or derivative works, retain this file, `LICENSE`,
-and `NOTICE`, per the Apache License 2.0 attribution requirements.
+and `NOTICE`, per the MIT and Apache License 2.0 attribution requirements
+of the respective components.

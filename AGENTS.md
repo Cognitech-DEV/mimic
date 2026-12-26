@@ -6,8 +6,9 @@ is in `results/DECISIONS.md`.
 
 ## What this project is
 
-Open-source (Apache 2.0) on-device Android perception app by
-Cognitech, and simultaneously a research project: experiments,
+Open-source (MIT since 2026-12-26; earlier versions Apache 2.0,
+grant irrevocable for those versions) on-device Android perception
+app by Cognitech, and simultaneously a research project: experiments,
 plots and decision records are kept for later paper writing.
 No avatar. GNM is a perception/expression-representation layer,
 never a rendered character.
@@ -70,10 +71,14 @@ never a rendered character.
 
 ## Data and licensing
 
-- RAVDESS is CC BY-NC-SA 4.0: local evaluation only. Never commit
-  data, fixtures, or clips derived from it; aggregate metrics only.
-  Weights trained on it are not shipped until distributability under
-  Apache 2.0 is resolved.
+- Licence tiers (Kiji, 2026-12-26; docs/license-policy.md): output
+  ships MIT. Tier A (CC BY/CC0/MIT/Apache/BSD, attribution in NOTICE)
+  may train shipped weights. Tier B (NC/SA/research-only, incl.
+  RAVDESS CC BY-NC-SA and CaFE) is test-only: never trains shipped
+  weights, derived data never committed, aggregate metrics only.
+  Unverified licence = not downloaded, not used. CREMA-D (ODbL/DbCL)
+  is Tier B for shipped weights unless license-policy.md adjudicates
+  it clean Tier A.
 - Model weights are never committed (`*.tflite`, `*.task`, `*.npz`
   gitignored). Fetch at build time from the official source with
   pinned SHA-256 verification (MediaPipe model, GLR).

@@ -214,11 +214,158 @@ Items needing Kiji's decision/signature before applying:
 
 ## Open decisions
 
-1. EmoDB under CC BY 4.0 (not CC0): approve download?
-2. CaFE v1.1 (record 1478765) vs downloaded v1.0: re-fetch?
+1. ~~EmoDB under CC BY 4.0 (not CC0): approve download?~~
+   **Closed 2026-12-26**: Kiji approved; downloaded in round 2
+   below (Tier A).
+2. ~~CaFE v1.1 (record 1478765) vs downloaded v1.0: re-fetch?~~
+   **Closed 2026-12-26**: Kiji approved; v1.1 downloaded in round 2
+   below (Tier B test-only), v1.0 removed after diff verification.
 3. OGVC eligibility/affiliation/purpose + pledge signature (Kiji).
 4. Emozionalmente test-partition actor skew (one actor = 7.9% of
    test): certification protocol must state cluster handling
    (e.g. actor-capped subsample frozen before first run, or
    cluster-bootstrap CI) - decide at config-freeze time, before any
    model touches the test partition.
+
+## Round 2 - 2026-12-26 (Kiji-approved Tier A/B rule)
+
+Kiji approved 2026-12-26: data with a licence issue is either
+test-only or used under a permissive licence with attribution;
+output ships MIT. Tier A = permissive + attribution, may train
+shipped weights. Tier B = NC/SA/research-only, test-only. This
+closed open decisions 1 (EmoDB under CC BY 4.0) and 2 (CaFE v1.1
+re-fetch) above. Same route as round 1: licence/md5 re-verified on
+the Zenodo record API before download, download + inventory in VM
+staging (`~/workspace/mimic-harness/t1-staging/`), md5 verified
+against the record, rsync to pop-os (remote rsync `nice -n 10
+ionice -c 3`), sha256/md5 re-verified on pop-os. No model run;
+inventory only. pop-os CI was busy throughout (4 Runner.Workers,
+load1 17.15 at 13:45 JST, 8.25 with 3 Workers at 13:51); all
+download/inventory work stayed on the VM, only the light rsync
+touched pop-os. Runners untouched.
+
+### EmoDB (German, audio) - downloaded, Tier A
+
+- Source: https://zenodo.org/records/7447302 (v1.3.0, published
+  2022-12-16, DOI 10.5281/zenodo.7447302, concept DOI
+  10.5281/zenodo.7447301). Record licence field re-verified before
+  download: `cc-by-4.0`. Creators (TU-Berlin): Felix Burkhardt
+  (ORCID 0000-0002-2689-0545), Astrid Paeschke, Miriam Kienast,
+  Walter F. Sendlmeier, Benjamin Weiss. Citation on record:
+  F. Burkhardt, A. Paeschke, M. Rolfes, W. Sendlmeier, B. Weiss,
+  "A Database of German Emotional Speech," Interspeech 2005.
+  Funding note: DFG Grant no. SE 462/3-1. Attribution block for
+  NOTICE is in `LICENSE-emodb.txt` beside the data (note: record
+  creator "Miriam Kienast" vs archive db.yaml author "Miriam
+  Rolfes"; record form used).
+- **Licence discrepancy inside the archive**: bundled audformat
+  `db.yaml` states `license: CC0-1.0`, `usage: unrestricted`,
+  while the Zenodo distribution record states CC BY 4.0. Handling
+  follows the stricter record licence (CC BY 4.0 + attribution);
+  the CC0 claim is not relied on. This resolves discrepancy 1
+  above in favour of the record, as gated.
+- Landing: pop-os `~/mimic-harness/t1-corpora/emodb/`
+  (`emodb.zip` + `extracted/` + `LICENSE-emodb.txt` +
+  `consumption-log.md`), 87,706,954 B, 549 files.
+- Zip: 39,981,818 B; md5 `9d21362dbc5676ef3ab4745d83ced0db`
+  (matches record); sha256
+  `1beeeee9276a43ab0c81fce3954ed7827afb677d2be5a336ac1ccac05e360155`
+  (verified in staging and again on pop-os after rsync).
+- Extracted: 47,720,736 B apparent, 546 files (535 WAV + db.yaml +
+  5 CSV + 5 PKL audformat tables). Zip CRC test clean.
+- Measured inventory vs claim: **535 clips / 10 actors - exact
+  match** (5 female / 5 male, ages 21-35 per `db.speaker.csv`).
+  All 535 WAV readable, all 16 kHz / mono / 16-bit. Emotions:
+  anger 127, boredom 81, neutral 79, happiness 71, fear 69,
+  sadness 62, disgust 46 (7th class is boredom, not surprise;
+  6-class subset dropping boredom = 454). Clips/actor 35-71
+  (speaker 12 fewest, 16 most). 10 sentences (a01/a02/a04/a05/a07,
+  b01/b02/b03/b09/b10), 49-62 clips each. Filename emotion letter
+  vs `db.emotion.csv`: 0 mismatches. Duration: total 1,487.1 s,
+  mean 2.780 s, median 2.590, SD 1.027, min 1.226, max 8.978;
+  CSV durations match WAV headers to <1e-9 s. No electro-
+  glottogram files in this zip (record description mentions EGG
+  was recorded; only WAV + audformat metadata ship).
+- Shipped split (audformat, db.yaml calls it "unofficial
+  speaker-independent"): train 304 clips / 6 speakers
+  (3, 8, 9, 10, 11, 13), test 231 / 4 speakers (12, 14, 15, 16);
+  actor and file overlap measured 0, union = 535. Split list
+  hashes frozen in `consumption-log.md` beside the data before
+  any model run (test sorted-file-list sha256
+  `1ab102ef77c2359a3c73f66a42df0100ee0afcf3276f0348ec878f6c2f3bf2d2`;
+  train
+  `40089e444599d9d52b772a608a66ebadcbf13a3d29bb02275a8d33b636389dff`).
+  Test = untouched certification; train = training/calibration.
+
+### CaFE v1.1 (Canadian French, audio, NC) - downloaded, Tier B test-only; v1.0 removed
+
+- Source: https://zenodo.org/records/1478765 (v1.1, DOI
+  10.5281/zenodo.1478765, concept DOI 10.5281/zenodo.1219620).
+  Record licence field re-verified before download:
+  `cc-by-nc-sa-4.0`; description and in-archive License.txt state
+  CC BY-NC-SA 4.0. Creators (Universite de Sherbrooke): Gournay,
+  Philippe; Lahaie, Olivier; Lefebvre, Roch. 48 kHz file only;
+  192 kHz parts on this record (1,179,032,091 + 847,633,304 B)
+  not downloaded.
+- Landing: pop-os `~/mimic-harness/t1-corpora/cafe-nc/` - v1.1
+  **replaced** v1.0 as the canonical copy (zip + `extracted/` +
+  `LICENSE-cafe.txt` + `consumption-log.md`), 586,502,871 B,
+  942 files. Decision (this round): v1.0 deleted on pop-os and in
+  VM staging after the diff below was verified - no model had
+  touched either version, v1.0 is marked obsolete on its own
+  record and its actor 11/12 labels are wrong (see diff), and it
+  is re-fetchable from Zenodo record 1219621 (zip 190,520,647 B,
+  md5 `6db36ad06e5265eb1842d81de29bb610`, sha256
+  `334b6667345954e28c66db92efc2f2e4a4b8ccf37c0fc4a6fb26c4d3a07a25eb`,
+  recorded in round 1 above and in `LICENSE-cafe.txt`). Keeping
+  both would only risk accidental use of the obsolete labels.
+- Zip: 187,220,691 B; md5 `5153e8093056174d41bc0afbb4c11d64`
+  (matches record); sha256
+  `8502b24986342ffc7533a2ae3047ee93952a1a6de9500250ae3388ac411d0529`
+  (verified in staging and again on pop-os after rsync).
+- Extracted: 399,277,650 B apparent, 939 files (936 WAV +
+  License.txt + Readme.txt + Version-ChangeLog.txt). Zip CRC
+  test clean.
+- Measured inventory vs claim: **936 WAV / 12 actors - exact
+  match**, identical structure to v1.0: 12 actors x 78 clips,
+  6 sentences x 156, anger/disgust/joy/fear/sadness/surprise 144
+  each + neutral 72, Faible 432 / Fort 432 / neutral 72.
+  6-class subset (drop surprise): 792. All WAV readable, all
+  48 kHz / mono / 16-bit. Duration: total 4,157.5 s, mean
+  4.442 s, median 4.410, SD 0.799, min 2.557, max 7.745
+  (v1.0 total was 4,155.7 s; delta is the one updated clip).
+- **File-level diff v1.0 -> v1.1 (sha256 per extracted file)**:
+  0 paths only in v1.0; 1 path only in v1.1
+  (`Version-ChangeLog.txt`, new); 157 same-path files changed.
+  Of those, 156 are exactly the actor 11 <-> 12 swap the
+  changelog announces ("Swapped actor 11 and 12 according to
+  Table"): every v1.1 `11-*` file is byte-identical to the v1.0
+  `12-*` file of the same name and vice versa (156/156
+  hash-verified). Per Readme, actor 11 is a 35-year-old man and
+  actor 12 a 37-year-old woman, so **v1.0 gender attribution for
+  actors 11/12 was reversed**; round-1 inventory counts are
+  unaffected (they did not split by gender), but no v1.0
+  actor-level label may be reused. The remaining changed file is
+  `Dégoût/Fort/01-D-2-6.wav` (414,460 -> 587,174 B; sha256
+  `e0742ca2...d64a2e` -> `b643587f...ac3aaa`), the changelog's
+  "Updated 48kHz version of 01-D-2-6.wav". Content-hash multiset
+  confirms: only the old 01-D-2-6 content left the corpus; only
+  the new 01-D-2-6 and the changelog entered it. License.txt and
+  Readme.txt are byte-identical between versions. This resolves
+  discrepancy 4 above: v1.1 content differences are now known
+  and confined to the swap + one clip.
+- No official split ships; consumption log updated beside the
+  data (v1.0 inventory + v1.1 inventory logged, split still not
+  frozen). Certification partition must be defined
+  actor-disjoint and hash-frozen before any model run. Tier B:
+  test/certification only, never shipped weights.
+
+### Open decisions after round 2
+
+1. OGVC eligibility/affiliation/purpose + pledge signature
+   (Kiji) - unchanged, see OGVC section above.
+2. Emozionalmente test-partition actor skew cluster handling -
+   unchanged, decide at config-freeze time.
+3. CaFE certification split freeze (actor-disjoint, hash-frozen
+   in its consumption log) before any model run - new explicit
+   item, was implicit in the round-1 template.

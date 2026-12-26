@@ -13,7 +13,9 @@ git commit -s -m "Your message"
 ```
 
 The `Signed-off-by` line certifies you wrote the change or have the right to
-submit it under the project's Apache 2.0 license.
+submit it under the project's MIT license (see `LICENSE`; versions before
+2026-12-26 were Apache 2.0, and that grant remains irrevocable for those
+versions).
 
 ## Ground rules
 

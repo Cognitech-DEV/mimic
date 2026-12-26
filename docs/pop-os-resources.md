@@ -171,27 +171,28 @@ not phase-2): `~/mimic-harness/_tmp_*.tflite`, 27 files,
 900,686,736 B. Restore: `rm ~/mimic-harness/_tmp_*.tflite` once
 that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
 
-## 7. T1 corpora (`~/mimic-harness/t1-corpora/`), 1,880,387,826 B, 7,858 files
+## 7. T1 corpora (`~/mimic-harness/t1-corpora/`), 1,964,969,492 B, 8,408 files
 
-Added 2026-12-26 (T1 acquisition, Kiji-approved; detail and licence
-reconciliation in `results/sample-expansion/t1-download-ledger.md`).
-Raw corpora, harness host only, never committed. Sizes apparent
-bytes at 2026-12-26 13:14 JST; disk after: 929G / 106G used /
-776G avail.
+Added 2026-12-26 (T1 acquisition rounds 1-2, Kiji-approved; detail
+and licence reconciliation in
+`results/sample-expansion/t1-download-ledger.md`). Raw corpora,
+harness host only, never committed. Sizes apparent bytes at
+2026-12-26 13:51 JST; disk after: 929G / 105G used / 777G avail.
 
 | Path | Size | Contents |
 |---|---|---|
-| `emozionalmente/` | 1,290,759,667 B | CC BY 4.0 (Zenodo 12616095 v1.1): `emozionalmente.zip` 558,910,248 B (md5 `398c6502…`, sha256 `6a1fed88…d3d2b9`) + `extracted/` 731,846,262 B (6,902 WAV 16 kHz, metadata/split CSVs) + `LICENSE-emozionalmente.txt` + `consumption-log.md` (official test split hash-frozen, untouched) |
-| `cafe-nc/` | 589,628,159 B | **CC BY-NC-SA 4.0, local-only** (Zenodo 1219621 v1.0): `CaFE_48k.zip` 190,520,647 B (md5 `6db36ad0…`, sha256 `334b6667…a25eb`) + `extracted/` 399,104,772 B (936 WAV 48 kHz) + `LICENSE-cafe.txt` + `consumption-log.md` (template, split not frozen). 192 kHz parts not downloaded |
+| `emozionalmente/` | 1,290,759,667 B | CC BY 4.0 Tier A (Zenodo 12616095 v1.1): `emozionalmente.zip` 558,910,248 B (md5 `398c6502…`, sha256 `6a1fed88…d3d2b9`) + `extracted/` 731,846,262 B (6,902 WAV 16 kHz, metadata/split CSVs) + `LICENSE-emozionalmente.txt` + `consumption-log.md` (official test split hash-frozen, untouched) |
+| `emodb/` | 87,706,954 B | CC BY 4.0 Tier A (Zenodo 7447302 v1.3.0, added round 2): `emodb.zip` 39,981,818 B (md5 `9d21362d…`, sha256 `1beeeee9…60155`) + `extracted/` 47,720,736 B (535 WAV 16 kHz, audformat CSV/PKL/YAML) + `LICENSE-emodb.txt` + `consumption-log.md` (shipped train/test split hash-frozen, test untouched). Archive db.yaml claims CC0-1.0; record CC BY 4.0 governs |
+| `cafe-nc/` | 586,502,871 B | **CC BY-NC-SA 4.0 Tier B test-only, local-only** (Zenodo 1478765 v1.1, replaced v1.0 in round 2): `CaFE_48k.zip` 187,220,691 B (md5 `5153e809…`, sha256 `8502b249…529`) + `extracted/` 399,277,650 B (936 WAV 48 kHz + Version-ChangeLog.txt) + `LICENSE-cafe.txt` + `consumption-log.md` (template, split not frozen). 192 kHz parts not downloaded. v1.0 copy deleted 2026-12-26 after diff verification (actor 11/12 swap + one updated clip); re-fetchable from Zenodo 1219621, hashes in the download ledger |
 
-Not present: EmoDB (licence gate failed - record says CC BY 4.0, not
-CC0; awaiting re-approval), OGVC/MEAD/JTES/ESD/SAVEE (application /
-unverified / not this round). A staging copy also exists on the dev
-VM at `~/workspace/mimic-harness/t1-staging/` (same bytes; not
-pop-os footprint). Restore: `rm -rf ~/mimic-harness/t1-corpora`
-(re-download from Zenodo to recreate; CaFE NC terms apply to any
-copy). Full restore remains §1+§2+§5 (t1-corpora is inside
-`~/mimic-harness`, so §2 restore already covers it).
+Not present: OGVC/MEAD/JTES/ESD/SAVEE (application / unverified /
+not this round). A staging copy also exists on the dev VM at
+`~/workspace/mimic-harness/t1-staging/` (same three corpora, same
+bytes; not pop-os footprint). Restore:
+`rm -rf ~/mimic-harness/t1-corpora` (re-download from Zenodo to
+recreate; CaFE NC terms apply to any copy). Full restore remains
+§1+§2+§5 (t1-corpora is inside `~/mimic-harness`, so §2 restore
+already covers it).
 
 ## 8. Change log
 
@@ -293,3 +294,18 @@ copy). Full restore remains §1+§2+§5 (t1-corpora is inside
   from repo), `sensory_formal_20261226.{json,csv,log}`, derived
   cache `streaming_consistency_cache.pkl` (82 MB). Restore covered
   by §2 (`rm -rf ~/mimic-harness`).
+- 2026-12-26 13:51 JST: T1 acquisition round 2 (§7, Kiji-approved
+  Tier A/B rule): new `t1-corpora/emodb/` 87,706,954 B (EmoDB
+  CC BY 4.0 Tier A, Zenodo 7447302 v1.3.0, zip + extracted +
+  licence snapshot + consumption log, split hash-frozen);
+  `t1-corpora/cafe-nc/` replaced with CaFE v1.1 (CC BY-NC-SA 4.0
+  Tier B test-only, Zenodo 1478765) 586,502,871 B and the v1.0
+  copy deleted on pop-os and in VM staging after file-level diff
+  verification (156 actor-11/12 swap files + 01-D-2-6.wav updated
+  + changelog added; v1.0 re-fetchable from Zenodo 1219621, hashes
+  in download ledger). `t1-corpora/` total 1,964,969,492 B,
+  8,408 files; md5/sha256 re-verified on pop-os. Downloaded and
+  inventoried on the dev VM (CI busy: 4 Workers, load1 17.15 at
+  start), light rsync only to pop-os (nice 10 / ionice idle);
+  runners untouched. Disk 929G / 105G used / 777G avail. Restore
+  `rm -rf ~/mimic-harness/t1-corpora` (covered by §2 restore).

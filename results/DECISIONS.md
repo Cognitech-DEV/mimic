@@ -758,3 +758,33 @@ certification protocol before config freeze. OGVC application
 route recorded; non-commercial/university-facing terms vs
 Cognitech open-source eligibility is Kiji's call. No certification
 evaluation run (config not frozen; one-shot principle).
+
+## 2026-12-26 — Licence tiers + MIT output (Kiji rule)
+
+Kiji: anything with a licence issue is test data only, or permissive
+and used with attribution; Mimic's research output ships MIT.
+Implemented (audit: docs/license-policy.md): Tier A (CC BY/CC0/MIT/
+Apache/BSD + attribution) may train shipped weights — Emozionalmente
+and EmoDB (both CC BY 4.0; audb's CC0 listing for EmoDB conflicts
+with the Zenodo record, Zenodo governs). Tier B (NC/SA/research-only:
+RAVDESS, CaFE, OGVC, MEAD, ESD now verified research-only) is
+test-only, never trains shipped weights, derived data never
+committed, aggregates with attribution. Unverified licence = not
+downloaded, not used. CREMA-D (ODbL+DbCL) adjudicated Tier B for
+shipped weights: aggregate metrics are Produced Work (attribution
+only), derived feature datasets would trigger share-alike, and
+trained weights are grey (no official guidance) — current shipped
+CREMA-D-trained weights are not claimed clean MIT; before an MIT
+release either written confirmation from rights holders or Tier A
+retrain (audio ready; face branch has no confirmed Tier A AV corpus
+— BAUM-1/eNTERFACE'05 are unverified candidates, else T2). Code
+side: GNM/MediaPipe/LiteRT/AndroidX/Kotlin Apache-2.0 Tier A
+(coexist with MIT, keep Apache notices), emotion2vec weights are
+FunASR custom licence = Tier B conservative, JUnit EPL-1.0
+test-only. Relicensing audit: git authors are Kiji + Torque only,
+no external contributors, no third-party headers in project source;
+LICENSE changed Apache-2.0 -> MIT (Copyright Cognitech.DEV) with
+irrevocability note for earlier versions; CONTRIBUTING/AGENTS/
+NOTICE/THIRD_PARTY_NOTICES/data-protocol/rsi-protocol updated,
+registry candidates annotated with training-data tier. README left
+as pure technical research (no licence narrative).
