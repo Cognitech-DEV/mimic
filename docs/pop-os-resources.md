@@ -171,7 +171,29 @@ not phase-2): `~/mimic-harness/_tmp_*.tflite`, 27 files,
 900,686,736 B. Restore: `rm ~/mimic-harness/_tmp_*.tflite` once
 that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
 
-## 7. Change log
+## 7. T1 corpora (`~/mimic-harness/t1-corpora/`), 1,880,387,826 B, 7,858 files
+
+Added 2026-12-26 (T1 acquisition, Kiji-approved; detail and licence
+reconciliation in `results/sample-expansion/t1-download-ledger.md`).
+Raw corpora, harness host only, never committed. Sizes apparent
+bytes at 2026-12-26 13:14 JST; disk after: 929G / 106G used /
+776G avail.
+
+| Path | Size | Contents |
+|---|---|---|
+| `emozionalmente/` | 1,290,759,667 B | CC BY 4.0 (Zenodo 12616095 v1.1): `emozionalmente.zip` 558,910,248 B (md5 `398c6502…`, sha256 `6a1fed88…d3d2b9`) + `extracted/` 731,846,262 B (6,902 WAV 16 kHz, metadata/split CSVs) + `LICENSE-emozionalmente.txt` + `consumption-log.md` (official test split hash-frozen, untouched) |
+| `cafe-nc/` | 589,628,159 B | **CC BY-NC-SA 4.0, local-only** (Zenodo 1219621 v1.0): `CaFE_48k.zip` 190,520,647 B (md5 `6db36ad0…`, sha256 `334b6667…a25eb`) + `extracted/` 399,104,772 B (936 WAV 48 kHz) + `LICENSE-cafe.txt` + `consumption-log.md` (template, split not frozen). 192 kHz parts not downloaded |
+
+Not present: EmoDB (licence gate failed - record says CC BY 4.0, not
+CC0; awaiting re-approval), OGVC/MEAD/JTES/ESD/SAVEE (application /
+unverified / not this round). A staging copy also exists on the dev
+VM at `~/workspace/mimic-harness/t1-staging/` (same bytes; not
+pop-os footprint). Restore: `rm -rf ~/mimic-harness/t1-corpora`
+(re-download from Zenodo to recreate; CaFE NC terms apply to any
+copy). Full restore remains §1+§2+§5 (t1-corpora is inside
+`~/mimic-harness`, so §2 restore already covers it).
+
+## 8. Change log
 
 - 2026-12-24 12:01 JST: ledger created (phase 2 pair 1A), baseline
   §§1–5, pushed `abd7be2`.
@@ -250,3 +272,24 @@ that work lands. Disk after phase 2: 929G / 95G used / 788G avail.
   copied into repo docs/assets/ui/). Docs-only, no pop-os build or
   harness run; no new directories/downloads/ports/services on pop-os;
   restore unchanged.
+- 2026-12-26 13:14 JST: T1 corpora acquisition (§7): new
+  `~/mimic-harness/t1-corpora/` 1,880,387,826 B - Emozionalmente
+  (CC BY 4.0) 1,290,759,667 B + CaFE 48 kHz (CC BY-NC-SA 4.0,
+  local-only `cafe-nc/`) 589,628,159 B, zip + extracted + licence
+  snapshot + consumption log each; md5/sha256 verified on pop-os.
+  EmoDB not downloaded (record licence CC BY 4.0, not CC0 - gate).
+  Downloaded via dev-VM staging + rsync after pop-os direct proved
+  ~0.55 MB/s; staging copy remains on the VM. Disk 929G / 106G used /
+  776G avail. Nothing deleted except this round's own partial
+  direct-download files on pop-os; restore `rm -rf
+  ~/mimic-harness/t1-corpora` (covered by §2 restore).
+- 2026-12-26 13:38 JST: sensory baseline formal re-run on pop-os
+  full phase2 tree (train 1001-1080 / eval 1081-1091): waited
+  ~47 min for CI to clear (load peak 21.0, 5 Workers; started at
+  load1 1.38 / Worker 0), ran nice -n 10 with BLAS threads capped
+  at 4, ~3 min wall; CI returned mid-run, unaffected. New files
+  in `~/mimic-harness/`: `streaming_consistency.py`,
+  `sensory_metrics.py`, `make_sensory_baseline_plot.py` (synced
+  from repo), `sensory_formal_20261226.{json,csv,log}`, derived
+  cache `streaming_consistency_cache.pkl` (82 MB). Restore covered
+  by §2 (`rm -rf ~/mimic-harness`).

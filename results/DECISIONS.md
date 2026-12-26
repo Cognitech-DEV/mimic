@@ -715,3 +715,46 @@ retrospective/n-a predictions; eight next-pair candidates
 registered proposed and score-ranked, streaming consistency first,
 T1 assembly gated early in parallel). No model experiments run for
 this decision; existing loop, pair rule, and corpus roles stand.
+
+## 2026-12-26 — Sensory baseline formal full-tree run (pop-os)
+
+Streaming-consistency five-number baseline re-run on pop-os against
+the full phase2 tree (train 1001-1080 n=6,540, eval 1081-1091
+n=902, 8,774 strides; eval pool is the consumed val pool, so this
+is a sensory measurement, not a certification, no clean >=80
+claim). Enrolled: final-stride fused 74.2% [71.2, 76.9], NEUTRAL
+false alarms 25.6/min, switches 33.1/min, time-to-correct median
+0.75 s / 21.1% censored, ECE 0.168; population 62.6%, 25.4/min,
+35.1/min, 0.75 s / 29.3%, 0.162. Streaming-vs-whole-clip delta
+-1.3 pt enrolled / -0.4 pt population (subset run had -0.2 / -2.2;
+pattern does not repeat, both small vs CIs). Durable reading across
+subset and formal runs: streaming cost is the trajectory (step
+accuracy 55.5/47.2%, flicker low-to-mid 30s/min, ECE ~3.5x
+whole-clip), not final accuracy; subset->formal is not a controlled
+ablation (train size and eval pool both changed). Detail:
+results/sensory-baseline/ (formal section, results_formal.csv,
+sensory_baseline_formal.png).
+
+## 2026-12-26 — T1 corpora downloaded (Emozionalmente + CaFE; EmoDB gated)
+
+Kiji approved T1 download + pop-os formal baseline. Downloaded to
+pop-os `~/mimic-harness/t1-corpora/` (raw data never committed;
+detail results/sample-expansion/t1-download-ledger.md):
+Emozionalmente (Zenodo 12616095 v1.1, CC BY 4.0 verified on record;
+6,902 WAV / 431 actors measured, 7 classes x 986, zip 558,910,248 B,
+md5 matches Zenodo; official speaker-independent split verified
+disjoint, test manifest hash frozen in consumption log, no model
+run). CaFE 48 kHz (Zenodo 1219621 v1.0, CC BY-NC-SA 4.0 verified;
+936 WAV / 12 actors, local-only `cafe-nc/`; record v1.0 self-marks
+obsolete, v1.1 = record 1478765, re-download decision open, zero
+consumption so far). EmoDB NOT downloaded: Zenodo 7447302 record
+licence is CC BY 4.0, not the CC0-1.0 the survey expected via audb;
+gate held, re-approval under CC BY pending (still licence-clean
+with attribution). Measured deviations: Emozionalmente mean
+duration 3.289 s (record claims 3.81 s, not reproduced);
+clips/actor skewed (median 8, max 105; one actor = 7.9% of
+official test), so cluster handling must be fixed in the
+certification protocol before config freeze. OGVC application
+route recorded; non-commercial/university-facing terms vs
+Cognitech open-source eligibility is Kiji's call. No certification
+evaluation run (config not frozen; one-shot principle).
