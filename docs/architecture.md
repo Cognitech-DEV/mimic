@@ -1,5 +1,9 @@
 # Architecture
 
+> **Superseded as direction 2026-12-26** by
+> [research-direction.md](research-direction.md). This document is the
+> phase-1 Android architecture record; the app is frozen.
+
 Mimic is a multi-module, on-device perception app. There is no avatar:
 GNM is used as a perception and expression-representation layer, not as a
 rendered character.

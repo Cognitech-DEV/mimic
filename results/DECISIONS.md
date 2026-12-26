@@ -836,3 +836,32 @@ same commit; redistribution check is the only gate; >50 MB via
 LFS or card-only. Docs updated: license-policy (rewritten),
 README License section, NOTICE, THIRD_PARTY_NOTICES, data-protocol,
 rsi-protocol licence gate, AGENTS.md.
+
+## 2026-12-26 — Direction revision: representation research, Android frozen (Kiji)
+
+Kiji judged Muse's understanding of GNM insufficient and Mimic's
+direction wrong; reassessment against the GNM technical report and
+Prediction docs confirmed it. GNM Head is a parametric generative
+prior; perception is the Prediction chain GLR -> GMR -> Fitter
+(shared identity, priors, temporal) -> OpenXR Mapper (68 semantic).
+Phase 1 kept only GLR edge_xxs, fixed identity at the mean, and fed
+raw 383 regional-PCA coefficients to classifiers — measuring our
+ALS inversion, not GNM, and disabling the identity/expression
+disentanglement that is GNM's core value (population 62.6% vs
+enrolled 74.2%; cross-corpus 77.5% -> 40.6%).
+
+Decisions: (1) Android frozen, re-enters only as Phase 5 deployment
+of an offline-proven representation; (2) target is now the
+representation question — identity-invariant, semantically read out,
+population and cross-corpus first, identity probe reported beside
+emotion accuracy; dev >=80 demoted to stretch; (3) full GNM stack
+in scope offline, heavy batch on Colab (personal AI Pro entitlement;
+corpora downloaded in Colab from source, coefficients/metrics only
+return, 20-clip CU smoke before full runs); (4) Phase 2 official
+pipeline is the falsification gate — if the teacher does not beat
+MediaPipe 52 on population/cross-corpus, GNM-for-emotion stops, no
+classifier/data workarounds; (5) frozen until gates: RSI classifier
+loops, T2 collection, delegate/live-parity, audio/fusion tuning.
+Full plan: docs/research-direction.md (governs over architecture /
+engineering-plan / research-plan, now phase-1 records). AGENTS.md,
+ROADMAP.md, README.md updated in the same change.

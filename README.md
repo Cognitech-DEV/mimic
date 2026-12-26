@@ -1,5 +1,15 @@
 # Mimic: dense-landmark expression representation and audio-visual emotion estimation
 
+> **Direction revised 2026-12-26.** Phase 1 (below) ran GNM as an
+> edge landmark backend with mean-identity coefficient inversion on a
+> phone. That measured our solver, not GNM as designed: the full
+> Prediction chain (GLR -> GMR -> Fitter with shared identity ->
+> OpenXR semantic readout) was excluded. Android is now frozen and
+> the project is a representation research programme with offline
+> compute; see [docs/research-direction.md](docs/research-direction.md).
+> Phase-1 results below stand as measurements of that pipeline and as
+> the baseline arm.
+
 Mimic is an experimental system for estimating acted emotion categories
 from a face stream and a speech stream, running on a phone. It is built
 around one research question and one systems question:

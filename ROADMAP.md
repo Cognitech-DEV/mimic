@@ -1,5 +1,10 @@
 # Roadmap
 
+> **Direction revised 2026-12-26** ([docs/research-direction.md](docs/research-direction.md)
+> governs): Android milestones below are frozen as the phase-1 record.
+> Current roadmap is the representation research phases 1-5 in that
+> document; Android re-enters only at the Phase 5 gate.
+
 Mimic is a Cognitech open-source technology asset. Milestones are ordered by
 dependency, not by calendar; dates are added when a milestone is staffed.
 Performance figures below are targets to verify on real devices, not claims.

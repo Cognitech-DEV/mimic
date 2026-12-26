@@ -7,11 +7,15 @@ is in `results/DECISIONS.md`.
 ## What this project is
 
 Open-source (MIT since 2026-12-26; earlier versions Apache 2.0,
-grant irrevocable for those versions) on-device Android perception
-app by Cognitech, and simultaneously a research project: experiments,
-plots and decision records are kept for later paper writing.
-No avatar. GNM is a perception/expression-representation layer,
-never a rendered character.
+grant irrevocable for those versions) research project by Cognitech:
+experiments, plots and decision records are kept for later paper
+writing. Direction revised 2026-12-26 (docs/research-direction.md
+governs): the target is the expression representation, not a product;
+Android is frozen until a representation wins offline (Phase 5 gate).
+No avatar. GNM Head is a parametric generative prior; camera
+perception is the GNM Prediction chain (GLR -> GMR -> Fitter ->
+OpenXR Mapper), and phase 1's edge-only subset of it is the baseline
+arm, not the definition of GNM in this project.
 
 ## Architecture (decision 2026-12-23)
 
@@ -45,9 +49,16 @@ never a rendered character.
   last 4 s of voiced frames (VAD-aligned, never blind trailing),
   250 ms decision stride, late fusion, reliability-modulated weights,
   progressive cold start.
-- Minimal GNM stack only: GLR edge_xxs (not vit_large, not GMR, not
-  cloud fitter); shape model as expression parameter space only;
-  unobservable dimensions (tongue, iris) locked and flagged.
+- GNM stack (revised 2026-12-26, supersedes minimal-stack rule):
+  offline research may use the full Prediction stack (GLR vit_large,
+  GMR, JAX Fitter, OpenXR Mapper, Semantic Sampler), on Colab for
+  heavy batch runs; corpora are downloaded inside Colab from source,
+  never uploaded from local copies, and only derived coefficients /
+  aggregate metrics return. Identity coefficients are estimated
+  solver-internally (shared per person) and never exposed; not
+  exposing identity must not be conflated with not estimating it.
+  Raw 383 PCA coefficients are not semantic features: read out
+  through OpenXR 68 or justify the exception per experiment.
 
 ## Research discipline
 
@@ -148,6 +159,9 @@ never a rendered character.
   configuration gets a cross-corpus number before it is claimed.
   Cross-corpus gap is reported alongside LOAO, never hidden.
 - The AI research alternates academic and engineering groups;
-  final goal high speed + high accuracy on Pareto frontier.
+  final goal (revised 2026-12-26) is an identity-invariant,
+  semantically interpretable expression representation that wins on
+  population and cross-corpus metrics; speed re-enters only at the
+  Phase 5 distillation/deployment gate.
 - Decide adoption/direction only after an academic+engineering
   pair both complete; never after one side alone (2026-12-23).

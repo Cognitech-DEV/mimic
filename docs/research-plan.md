@@ -1,5 +1,10 @@
 # AI research plan
 
+> **Superseded as direction 2026-12-26** by
+> [research-direction.md](research-direction.md): the loop discipline
+> below still applies inside a phase, but phases, gates, metrics and
+> the frozen list are defined there.
+
 ## Rule (Kiji, 2026-12-23)
 
 When a planned experiment group finishes and the target is still
