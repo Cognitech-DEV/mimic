@@ -19,8 +19,12 @@ compute units before it is approved.
    Google AI Pro / Colab Pro entitlement (the Cognitech Workspace
    account has none). Accept the Colab Terms of Service if prompted —
    only the account owner can do this.
-2. Runtime → Change runtime type → **L4 GPU**. (Free-tier T4 is not
-   the target; numbers must be for the runtime the full run would use.)
+2. Runtime → Change runtime type → **A100 GPU** (80 GB, 13.1
+   CU/hour per the Resources panel on 2026-12-27; L4 was unavailable
+   that day and the T4 fallback is not the target — numbers must be
+   for the runtime the full run would use). Connect only when ready
+   to run immediately: an idle connected runtime drains CU
+   (T4 fallback idled overnight 2026-12-26/27 and burned ~9.7 CU).
 3. Run cells top to bottom. Expected sequence: install pinned
    `google/GNM@69a73d4` with the `[predict-all]` extra → download 20
    CREMA-D clips from the official GitHub LFS media endpoint →
@@ -50,10 +54,10 @@ compute units before it is approved.
   `derived_fitter_only_median` subtracts the separately measured
   per-frame stages and is labelled derived, not measured.
 - `extrapolation`: steady per-clip median × corpus clips, in runtime
-  hours. CU is **not** computed from an assumed rate — multiply by
-  the L4 CU/hour rate shown in the Colab Resources panel
-  (`CU_RATE_PER_HOUR_L4` in the config cell). Calibration cost is
-  fixed per clip and temporal cost is per 65-frame chunk, so the
+  hours, and CU at `CU_RATE_PER_HOUR` in the config cell (A100
+  13.1 CU/hour as shown in the Colab UI on 2026-12-27 — edit if the
+  runtime differs; the rate is read from the UI, never assumed).
+  Calibration cost is fixed per clip and temporal cost is per 65-frame chunk, so the
   extrapolation assumes corpus clips resemble the smoke clips in
   length (mean frames reported in the JSON); RAVDESS needs its
   frames/clip checked before trusting its line.
@@ -64,6 +68,24 @@ compute units before it is approved.
   extraction for the real teacher run is designed from that printout,
   not guessed here. No coefficient or identity values are written to
   the JSON summary.
+
+### Run log
+
+- **2026-12-27 08:52–08:56 JST, A100 80 GB (13.1 CU/hour)** —
+  first attempt, failed at model load. Install cell succeeded
+  (`install_s=60.7`, pinned `69a73d4`, `[predict-all]`), data cell
+  downloaded the 20 clips (`data_s=21.4`), then
+  `from gnm.prediction import gnm_loader` raised
+  `ModuleNotFoundError: No module named 'gnm'`. Root cause: pip
+  editable install registers a `.pth`/finder hook that only a fresh
+  interpreter processes; the already-running Colab kernel never sees
+  it (`importlib.invalidate_caches()` does not help — reproduced
+  locally in a venv against the pinned commit). `gnm/` is a
+  namespace package at the clone root, so the install cell now
+  inserts the clone root into `sys.path`, verifies `import gnm` +
+  `gnm_loader` loudly in the same cell, and prints the pip output
+  tail with an explicit return-code assert. Runtime disconnected
+  after the failure; CU 190.32 → 190.21.
 
 ### Data provenance
 
