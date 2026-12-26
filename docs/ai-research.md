@@ -83,6 +83,17 @@ silently into the repo.
   frozen-validation corpus; RAVDESS is a local cross-corpus reference
   reported in aggregate metrics only.
 
+## Recursive decomposition and experiment registry
+
+[rsi-protocol.md](rsi-protocol.md) adds a recursive decomposition
+discipline inside this loop — error, fidelity, and strategy
+recursion; `Solve(P)` leaves with verifier + kill criterion;
+pre-registered predicted gains scored against cost in
+[`results/experiment-registry/`](../results/experiment-registry/);
+T1/T2/T3 sample layers with a five-number live report. It extends
+the loop above; it does not replace it. ("RSI" there names the
+recursive method only — the process is AI research.)
+
 ## The actual iteration history
 
 | Stage | What was tried | Result | Verdict |

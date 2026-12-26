@@ -687,3 +687,31 @@ docs/self-improvement.md renamed to docs/ai-research.md (git mv,
 history preserved); current docs (README, ENGINEERING, AGENTS,
 research-plan) use AI research wording. Historical entries above
 keep their original wording.
+
+## 2026-12-26 — RSI protocol + sample layers adopted into AI research
+
+Kiji feedback: offline accuracy and perceived live quality disagree,
+and the test sample is too small. Diagnosis: both are measurement
+problems first — live streaming accuracy is unmeasured (offline
+numbers are whole-clip features), and the only clean number, val
+76.1% (902 clips, CI ±2.8pt clip-level, wider actor-clustered),
+rests on a consumed actor pool; pair-2 dev 83.6 / val* 80.6 remains
+uncertified, no clean >=80 claim. Decision: add
+docs/rsi-protocol.md as a separate document inside AI research
+(naming unchanged, Kiji 2026-12-25; RSI = recursive method only):
+three recursions (error / fidelity / strategy), Solve(P) leaves
+with verifier + kill criterion, pre-registered predicted gain and
+score = expected Pareto gain / (GPU hours + human minutes),
+prediction-error audit per hypothesis family, pair-close joint
+Pareto review unchanged, anti-Goodhart rules (T1 never enters
+selection; dev selection optimism reported; offline numbers
+labelled whole-clip, not streaming). Sample split into T1
+certification (fresh actors, one claim per set) / T2 natural
+(consented, validity) / T3 live-stream with five-number report
+(accuracy, NEUTRAL false alarms/min, label switch rate,
+time-to-correct, ECE). Experiment registry created at
+results/experiment-registry/ (pair-2 and live-bias backfilled with
+retrospective/n-a predictions; eight next-pair candidates
+registered proposed and score-ranked, streaming consistency first,
+T1 assembly gated early in parallel). No model experiments run for
+this decision; existing loop, pair rule, and corpus roles stand.

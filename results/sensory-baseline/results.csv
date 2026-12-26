@@ -1,0 +1,35 @@
+state,protocol,metric,value,ci_lo,ci_hi,n,note
+enrolled,whole_clip,face_accuracy,0.6163,0.568,0.6624,404,Wilson 95% CI
+enrolled,whole_clip,audio_accuracy,0.5099,0.4613,0.5583,404,Wilson 95% CI
+enrolled,whole_clip,fused_accuracy,0.6931,0.6465,0.7361,404,Wilson 95% CI
+enrolled,streaming,fused_final_stride_accuracy,0.6906,0.6439,0.7337,404,Wilson 95% CI
+enrolled,streaming,fused_step_accuracy,0.5344,,,3806,steps correlated within clip
+enrolled,streaming,neutral_far_events_per_min,27.9503,25.7792,30.4311,404,clip-bootstrap 95% CI
+enrolled,streaming,neutral_far_events,60,,,404,
+enrolled,streaming,neutral_minutes,2.1467,,,404,
+enrolled,streaming,label_switches_per_min,37.505,34.7312,40.4378,404,clip-bootstrap 95% CI
+enrolled,streaming,ttc_median_s,0.75,0.75,0.75,404,clip-bootstrap 95% CI
+enrolled,streaming,ttc_mean_reached_s,0.8371,,,404,
+enrolled,streaming,ttc_restricted_mean_s,1.1889,,,404,
+enrolled,streaming,ttc_censored_fraction,0.2401,0.2005,0.2847,404,clip-bootstrap 95% CI
+enrolled,streaming,ece,0.255,0.2259,0.2877,404,clip-bootstrap 95% CI
+enrolled,streaming,mean_confidence,0.7855,,,404,
+enrolled,streaming,step_accuracy,0.5344,,,404,
+enrolled,whole_clip,ece,0.123,,,404,single-step ECE
+population,whole_clip,face_accuracy,0.4579,0.41,0.5067,404,Wilson 95% CI
+population,whole_clip,audio_accuracy,0.5025,0.4539,0.551,404,Wilson 95% CI
+population,whole_clip,fused_accuracy,0.5619,0.5131,0.6095,404,Wilson 95% CI
+population,streaming,fused_final_stride_accuracy,0.5396,0.4909,0.5876,404,Wilson 95% CI
+population,streaming,fused_step_accuracy,0.4291,,,3806,steps correlated within clip
+population,streaming,neutral_far_events_per_min,28.4161,26.6271,30.4617,404,clip-bootstrap 95% CI
+population,streaming,neutral_far_events,61,,,404,
+population,streaming,neutral_minutes,2.1467,,,404,
+population,streaming,label_switches_per_min,34.3195,31.7582,37.1246,404,clip-bootstrap 95% CI
+population,streaming,ttc_median_s,0.75,0.75,1.0,404,clip-bootstrap 95% CI
+population,streaming,ttc_mean_reached_s,0.9115,,,404,
+population,streaming,ttc_restricted_mean_s,1.4433,,,404,
+population,streaming,ttc_censored_fraction,0.3985,0.3515,0.4431,404,clip-bootstrap 95% CI
+population,streaming,ece,0.3114,0.2783,0.3467,404,clip-bootstrap 95% CI
+population,streaming,mean_confidence,0.7404,,,404,
+population,streaming,step_accuracy,0.4291,,,404,
+population,whole_clip,ece,0.1462,,,404,single-step ECE

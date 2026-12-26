@@ -6,7 +6,7 @@ late fusion, cold-start progression, modality dropout robustness.
 Outputs metrics CSV + plots to results/system-eval (repo copy made by
 the caller). Aggregate metrics only; dataset stays local.
 """
-import collections, csv, json, math, pathlib
+import collections, csv, json, math, os, pathlib, sys
 import numpy as np
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -14,7 +14,14 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 
-ROOT = pathlib.Path('/home/hatch/workspace/mimic-harness')
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from sensory_metrics import sensory_summary  # noqa: E402
+
+# Harness data tree: $MIMIC_HARNESS, else ../../mimic-harness relative
+# to this script (fresh-clone runnable, no absolute local paths).
+ROOT = pathlib.Path(os.environ.get(
+    'MIMIC_HARNESS',
+    pathlib.Path(__file__).resolve().parent / '..' / '..' / 'mimic-harness'))
 z = np.load(ROOT/'fixtures/timeseries.npz', allow_pickle=True)
 data = z['data'][0]; names = list(z['names'])
 FEAT = ["mouthSmileLeft","mouthSmileRight","mouthFrownLeft","mouthFrownRight","browDownLeft","browDownRight","browInnerUp","browOuterUpLeft","browOuterUpRight","eyeWideLeft","eyeWideRight","noseSneerLeft","noseSneerRight","jawOpen","mouthPressLeft","mouthPressRight","cheekSquintLeft","cheekSquintRight","mouthStretchLeft","mouthStretchRight","eyeSquintLeft","eyeSquintRight","mouthUpperUpLeft","mouthUpperUpRight","mouthLowerDownLeft","mouthLowerDownRight","mouthDimpleLeft","mouthDimpleRight"]
@@ -45,10 +52,13 @@ def duration(r): return len(r['face'])/r['fps']
 # Train final-window classifiers LOAO, then stream test clips.
 TIMES = [0.5,1.0,1.5,2.0,2.5,3.0,3.5,4.0]
 labels = sorted({exp(r) for r in rows})
-def stream_probs(drop_face=False, drop_audio=False):
-    """Returns {t: accuracy} streaming curve + final per-class counts."""
+def stream_probs(drop_face=False, drop_audio=False, collect=False):
+    """Returns {t: accuracy} streaming curve + final per-class counts.
+    With collect=True also returns per-clip sensory segments
+    (sensory_metrics input format) for the fused decisions."""
     correct = collections.Counter(); total = collections.Counter()
     final = collections.defaultdict(lambda:[0,0])
+    segments = []
     for held in sorted({r['actor'] for r in rows}):
         tr=[r for r in rows if r['actor']!=held]; te=[r for r in rows if r['actor']==held]
         clf_f=make_pipeline(StandardScaler(),LogisticRegression(max_iter=2000))
@@ -56,6 +66,8 @@ def stream_probs(drop_face=False, drop_audio=False):
         clf_a=make_pipeline(StandardScaler(),LogisticRegression(max_iter=2000))
         clf_a.fit([audio_feat(r,duration(r)) for r in tr],[exp(r) for r in tr])
         for r in te:
+            seg = {'true_label': exp(r), 't_start': 0.0,
+                   't_end': duration(r), 'steps': []}
             for t in TIMES:
                 if t > duration(r)+0.01: continue
                 pf = clf_f.predict_proba([face_feat(r,t)])[0]
@@ -66,13 +78,27 @@ def stream_probs(drop_face=False, drop_audio=False):
                     la = math.log(max(pa[list(clf_a.classes_).index(lab)],1e-6))
                     s[lab] = (0 if drop_face else 0.7*lf) + (0 if drop_audio else 0.3*la)
                 pred = max(s,key=s.get)
+                if collect:
+                    mx = max(s.values())
+                    ex = {k: math.exp(v-mx) for k,v in s.items()}
+                    zsum = sum(ex.values())
+                    seg['steps'].append(
+                        {'t': t, 'pred_label': pred,
+                         'probs': {k: v/zsum for k,v in ex.items()}})
                 total[t]+=1; correct[t]+= pred==exp(r)
                 if t==max(x for x in TIMES if x<=duration(r)+0.01):
                     final[exp(r)][1]+=1; final[exp(r)][0]+= pred==exp(r)
+            if collect and seg['steps']:
+                segments.append(seg)
     curve = {t: correct[t]/total[t] for t in TIMES if total[t]}
+    if collect:
+        return curve, final, segments
     return curve, final
 
-full, final = stream_probs()
+full, final, segments = stream_probs(collect=True)
+sensory = sensory_summary(segments)
+print('sensory', {k: (round(v,4) if isinstance(v,float) else v)
+                  for k,v in sensory.items()})
 face_only,_ = stream_probs(drop_audio=True)
 audio_only,_ = stream_probs(drop_face=True)
 print('streaming curve', {k:round(v,3) for k,v in full.items()})
@@ -88,6 +114,8 @@ with open(out/'system_eval.csv','w',newline='') as fh:
     w.writerow(['audio_only_accuracy',round(list(audio_only.values())[-1],4)])
     for k in sorted(final):
         w.writerow([f'recall_{k}',round(final[k][0]/final[k][1],4)])
+    for k,v in sensory.items():
+        w.writerow([f'sensory_{k}',round(v,4) if isinstance(v,float) else v])
 fig,axes=plt.subplots(1,2,figsize=(12,4.2))
 axes[0].plot(list(full),[v*100 for v in full.values()],'o-',label='fused')
 axes[0].plot(list(face_only),[v*100 for v in face_only.values()],'s--',label='face only')
