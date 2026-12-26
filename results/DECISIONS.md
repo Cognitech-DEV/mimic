@@ -900,3 +900,24 @@ No weights published (CV fold models, no adopted configuration).
 Mapper provenance: google/gnm-expression-mapper-v4 rev 90363294,
 model.tflite sha256 3ad858ea... verified vs upstream checksums;
 pop-os footprint in docs/pop-os-resources.md.
+
+## 2026-12-27 — Zero-enrollment B: identity lever is enrollment-bound
+
+Kiji 批准补跑 B 的零 enrollment 版（与 Colab 冒烟并行）。三变体
+预注册、同协议：B_self（全帧拟合 identity）、B_head（前 10 帧）、
+B_calm（最低运动四分位帧），各加 OpenXR 读出。结果
+（results/representation-audit/ zero-enrollment 节，population
+face dev）：B_self 55.5、B_head 56.5、B_calm 56.7，vs B1 52.7、
+B0 57.4、B（neutral identity）64.0——零 enrollment 只保住 B 相对
+B1 增益的 25-35%，无一变体赢 B0 face-only；fused dev 69.8-71.4
+vs B 76.3。Identity probe 反而变差（94.4-95.3 vs B 92.8，chance
+1.25）：从 expressive clip 估 identity 被表情污染。Reprojection
+几乎不依赖 enrollment（4.05-4.21 vs B 4.03px），NEUTRAL recall
+58.1 -> 36.5-44.2。Enrolled 次要行变体追近 B（face dev
+69.5-69.9 vs 71.0），说明差距主要是 per-actor offset、校准可补。
+
+结论：identity 杠杆真实但与 enrollment 绑定（本 solver/先验下单
+clip 不可辨识 identity vs expression）；B 的 population 数字必须
+继续带 neutral-enrollment caveat 引用。Phase 2 的关键问题因此更
+尖：GMR 从外观前馈估计 identity（零 enrollment）能否追平
+neutral-fitted B。无权重发布（CV fold 模型、无 adopted 配置）。

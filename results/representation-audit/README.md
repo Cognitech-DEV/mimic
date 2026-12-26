@@ -209,3 +209,81 @@ Data: `metrics.json` / `metrics.csv` (all arms/conditions),
 `extract_cremad.json` / `extract_ravdess.json` (fit quality).
 Per-clip features (201 MB) stay on pop-os
 (`~/mimic-harness/representation_audit_out/`), not in git.
+
+## Zero-enrollment B variants — 2026-12-27
+
+Follow-up (Kiji-approved): how much of B's gain depends on identity
+being fitted from the actor's neutral clips? Script:
+`harness/representation_audit_zero_enroll.py`, pop-os cached GLR
+landmarks, 4 shards at low priority under CI load. Identical
+protocol/classifier/features/lambdas/identity subset as above; no
+per-variant tuning. Reference arms B0/B1/B/B_openxr re-evaluated in
+the same run and reproduce the numbers above exactly. Batched solver
+verified numerically identical to SolverV2 on a clip (coeff max diff
+~1e-13). Pre-registered variants, identity from the test clip alone:
+
+- **B_self**: all clip frames.
+- **B_head**: first 10 frames (cache has no fps; ~first quarter).
+- **B_calm**: lowest-motion quartile of frames (min 8), no labels.
+- Each also read out through the OpenXR Mapper (`*_openxr`).
+
+![Zero-enrollment variants](representation_audit_zero_enroll.png)
+
+Population results (%; audio-only dev 57.5 / val* 43.3 as above):
+
+| Arm | face dev | face val* | fused dev | fused val* | probe all/neutral | CRE->RAV face | RAV->CRE face |
+|---|---|---|---|---|---|---|---|
+| B0 MP52 | 57.4 | 57.7 | 70.1 | 65.9 | 93.0 / 94.3 | 53.7 | 46.6 |
+| B1 ALS383 | 52.7 | 55.0 | 68.2 | 60.6 | 97.0 / 98.4 | 61.9 | 38.8 |
+| B_self | 55.5 | 57.2 | 69.8 | 64.3 | 94.4 / 95.7 | 65.9 | 42.9 |
+| B_head | 56.5 | 61.4 | 71.4 | 66.5 | 95.1 / 96.2 | 62.2 | 42.2 |
+| B_calm | 56.7 | 58.4 | 70.8 | 67.0 | 95.3 / 96.9 | 65.1 | 48.3 |
+| **B (neutral-id)** | **64.0** | **65.0** | **76.3** | **68.9** | 92.8 / 91.1 | **73.6** | 45.9 |
+| B_self->OX68 | 54.1 | 54.8 | 69.9 | 61.6 | 78.0 / 82.0 | 62.2 | 41.4 |
+| B_head->OX68 | 54.0 | 54.3 | 69.7 | 62.4 | 75.3 / 76.6 | 58.2 | 43.6 |
+| B_calm->OX68 | 53.7 | 53.4 | 70.4 | 61.2 | 76.3 / 80.3 | 61.9 | 42.5 |
+| B->OX68 | 59.4 | 57.4 | 73.2 | 63.3 | **63.0 / 60.6** | 69.6 | 42.0 |
+
+Reprojection (px, CREMA-D / RAVDESS): B_self 4.05 / 4.46, B_head
+4.21 / 4.69, B_calm 4.15 / 4.60, vs B 4.03 / 4.72, B1 6.73 / 11.11.
+Fit quality is nearly enrollment-independent; downstream accuracy
+is not. Dynamics (mean+peak+std) face dev/val*: B_self 58.2/58.8,
+B_head 59.2/61.8, B_calm 58.8/60.8. Enrolled secondary: variants
+reach face dev 69.5-69.9 / fused 80.7-81.3, close to B enrolled
+71.0 / 81.8 — feature-level neutral calibration recovers most of
+the identity-quality gap. NEUTRAL recall (population dev) collapses
+from B's 58.1% to 36.5-44.2% for the variants (false alarms similar,
+7.8-8.1%): clip-fitted identity makes neutral clips read as
+expressive.
+
+**Verdict: zero enrollment keeps only about a quarter to a third of
+B's gain.** Face dev gain over B1 is +11.3 pt for B; B_self keeps
+25%, B_head 34%, B_calm 35% (val* retention 22/64/34% — B_head's
+val* is not corroborated by dev or cross-corpus and val* is
+consumed, so do not read it as a win). No variant beats B0 MediaPipe
+on population face dev; fused dev B_head 71.4 / B_calm 70.8 edge B0
+70.1 only via audio. Cross-corpus CRE->RAV face retains a similar
+fraction (62-66 vs B1 61.9, B 73.6). Identity probe gets *worse*
+than B (94.4-95.3 vs 92.8): identity estimated from an expressive
+clip is contaminated by that clip's expression, and the resulting
+coefficients are more actor-identifying, not less. The absorption
+diagnostic (mean-block norm by emotion) shows no shrinkage vs B
+(e.g. NEUTRAL 0.92 B vs 0.96-1.06 variants) — the failure is not
+identity eating the mean expression; it is identity/expression
+cross-contamination shifting the coefficient distribution per clip.
+OpenXR readout trades as before (probe 75-78, face ~54).
+
+Implication: the identity lever is real but enrollment-bound with
+our solver. A single expressive clip does not identify identity
+separately from expression under this model/prior — which is
+precisely the identifiability question Phase 2's GMR (learned
+feed-forward identity from appearance, no enrollment) must answer.
+B's population numbers must continue to be quoted with the
+neutral-enrollment caveat; zero-enrollment B is roughly B0-level
+fused, below B0 face-only.
+
+Data: `metrics_zero.json` / `metrics_zero.csv`,
+`extract_zero_cremad.json` / `extract_zero_ravdess.json`.
+Per-clip features stay on pop-os
+(`~/mimic-harness/representation_audit_out/feats_zero_*.npz`).
+No weights published (CV fold models, no adopted configuration).
