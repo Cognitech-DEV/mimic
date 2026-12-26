@@ -309,3 +309,12 @@ already covers it).
   start), light rsync only to pop-os (nice 10 / ionice idle);
   runners untouched. Disk 929G / 105G used / 777G avail. Restore
   `rm -rf ~/mimic-harness/t1-corpora` (covered by §2 restore).
+- 2026-12-26 14:02 JST: Tier A audio retrain
+  (exp-tier-a-audio-retrain): new `~/mimic-harness/tier_a_cache/`
+  (rich-feature cache for Emozionalmente+EmoDB train splits,
+  ~13 MB JSON, derived from Tier A CC BY data, local only),
+  `tier_a_audio_retrain.py` synced from repo, `tier_a_results.json`,
+  `tier_a_run.log`. Ran 3 nice-10 workers (extraction 32 s, total
+  113 s) while CI was busy (load1 ~9 at start); runners untouched.
+  Consumption logs beside Emozionalmente/EmoDB updated (train
+  partitions only; dev/test untouched). Restore covered by §2.

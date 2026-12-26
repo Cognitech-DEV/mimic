@@ -788,3 +788,25 @@ irrevocability note for earlier versions; CONTRIBUTING/AGENTS/
 NOTICE/THIRD_PARTY_NOTICES/data-protocol/rsi-protocol updated,
 registry candidates annotated with training-data tier. README left
 as pure technical research (no licence narrative).
+
+## 2026-12-26 — Fine-tuning does not launder; Tier A audio retrain measured
+
+Kiji asked whether Tier B-trained weights can be fine-tuned at the
+end on MIT-clean data. Ruling written into docs/license-policy.md
+and README License & data provenance section: no — fine-tuning and
+distillation both keep the Tier B derivation; shipped weights are
+retrained from scratch (or Tier A-only init) on Tier A data.
+Architecture/hyperparameter knowledge from Tier B experiments is
+the marked weak-derivative grey zone. Face-branch MIT options
+(rules/blendshape mapping, enrollment-only, audio-led, wait for
+Tier A AV data) documented with measured/unmeasured costs separated.
+Experiment exp-tier-a-audio-retrain (pre-registered 97c9ba0 before
+the run): Emozionalmente+EmoDB train splits only (3,989 clips/279
+actors, test partitions untouched), rich functionals + A2
+enrollment, LightGBM primary. Tier A speaker-grouped CV 54.2%
+[51.7, 56.6]; consumed CREMA-D eval enrolled 43.7% [39.5, 49.1]
+vs shipped Tier B-trained audio 51.6% — licence cost -7.9pt,
+prediction error -2.3pt, kill criterion not triggered. Population
+(no enrollment) collapses to 25.2%: enrollment is mandatory for an
+audio-led shipped config. FEAR recall 9% cross-lingual.
+results/tier-a-audio-retrain/.
