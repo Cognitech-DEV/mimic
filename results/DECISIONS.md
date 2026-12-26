@@ -865,3 +865,38 @@ loops, T2 collection, delegate/live-parity, audio/fusion tuning.
 Full plan: docs/research-direction.md (governs over architecture /
 engineering-plan / research-plan, now phase-1 records). AGENTS.md,
 ROADMAP.md, README.md updated in the same change.
+
+## 2026-12-26 — Phase 1 representation audit: gate passes via shared identity
+
+Ran docs/research-direction.md Phase 1 on pop-os cached landmarks
+(harness/representation_audit.py; results/representation-audit/).
+Arms B0 MP52 / B1 phase-1 ALS383 / A B1->OpenXR68 / B1r rescaled
+ridge / A2 / B solver v2 shared identity + full-rotation pose /
+B_openxr, identical protocol and classifier budget, population
+primary, identity probe, cross-corpus both directions.
+
+Findings: (1) Shared identity is the lever — B population face
+64.0 dev / 65.0 val* vs B1 52.7/55.0 and B0 57.4/57.7; fused
+76.3/68.9; CRE->RAV face 73.6 vs B0 53.7; reprojection 4.03 px vs
+B1 6.73. Caveat: B identity is fitted from neutral clips, so its
+"population" numbers consume enrollment information in the
+representation; enrolled calibration still adds ~+7 pt on top.
+(2) OpenXR semantic readout trades emotion for identity invariance
+at every solver level (B->OX68: face dev 64.0->59.4, probe
+92.8->63.0 vs chance 1.25); A/A2 likewise below their PCA parents.
+Whether this is mapper design or our coefficient distribution
+(RMS 0.048) being off GMR/Fitter distribution is a Phase 2 question.
+(3) Phase-1 ridge scale error quantified: ridge=30 vs Gram diag
+1e-7..1e-3 shrank coefficients to RMS 6.3e-6; arm A is the mapper's
+near-neutral constant. Rescaling (B1r) alone does not move emotion
+accuracy. (4) Identity leakage is universal (best probe 63.0%).
+(5) Top25-per-region (75 dims) matches full B.
+
+Gate: B beats B1 on population accuracy and probe — Phase 1 gate
+passes, Phase 2 official-pipeline teacher justified, sharpened to:
+GMR identity without neutral enrollment vs B, mapper trade on
+in-distribution coefficients, teacher vs B0 falsification gate.
+No weights published (CV fold models, no adopted configuration).
+Mapper provenance: google/gnm-expression-mapper-v4 rev 90363294,
+model.tflite sha256 3ad858ea... verified vs upstream checksums;
+pop-os footprint in docs/pop-os-resources.md.

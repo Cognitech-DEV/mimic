@@ -318,3 +318,18 @@ already covers it).
   113 s) while CI was busy (load1 ~9 at start); runners untouched.
   Consumption logs beside Emozionalmente/EmoDB updated (train
   partitions only; dev/test untouched). Restore covered by §2.
+- 2026-12-26 23:33 JST: Phase 1 representation audit
+  (results/representation-audit/): new
+  `~/mimic-harness/openxr_mapper/` (2,719,650 B; official
+  google/gnm-expression-mapper-v4 rev 90363294 model.tflite +
+  metadata.json + checksums.sha256, downloaded on the dev VM,
+  sha256 verified against upstream checksums, scp to pop-os),
+  `~/mimic-harness/representation_audit_out/` (210,051,049 B;
+  per-clip arm features for CREMA-D/RAVDESS, derived, local only),
+  `representation_audit.py` synced from repo harness/,
+  `representation_audit.log`. Ran nice-10, 4 threads, CI runners
+  idle throughout; no installs. Restore:
+  `rm -rf ~/mimic-harness/openxr_mapper
+  ~/mimic-harness/representation_audit_out
+  ~/mimic-harness/representation_audit.py
+  ~/mimic-harness/representation_audit.log` (covered by §2 restore).
