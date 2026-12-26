@@ -65,6 +65,62 @@ confirmation, or T2 self-collection. Until then the face branch can
 be developed and tested on Tier B data, but a shipped face weight
 trained on it cannot carry the MIT claim.
 
+## Fine-tuning and distillation do not launder Tier B weights
+
+Asked explicitly (Kiji, 2026-12-26): can a model trained on Tier B
+data be fine-tuned at the end on MIT-clean (Tier A) data to make the
+output MIT? **No.** Fine-tuning starts from weights that already
+encode Tier B-derived information; the result remains a derivative
+of the Tier B training, however much Tier A data is applied after.
+The same holds for distillation: a student trained to imitate a
+Tier B-trained teacher (its logits, embeddings, or pseudo-labels on
+Tier A inputs) inherits the Tier B derivation and is not clean.
+Policy: neither is used for shipped weights.
+
+The clean route is shipped weights trained **from scratch, or from
+Tier A-only initialization** (e.g. Apache-2.0 GNM/MediaPipe
+encoders), on Tier A data only, end-to-end (data + pretrained
+encoder + feature extractor). Tier B data remains test /
+certification / research reference. One grey zone is stated plainly:
+architecture and hyperparameter choices informed by Tier B
+experiments are a weak derivative (knowledge, not weights). This
+project treats that as acceptable research practice — the same
+reading under which reading a paper's ablation table is not a
+licence event — but it is marked here rather than hidden, and any
+choice that can be re-derived on Tier A data should be.
+
+## Face branch: MIT-clean options while no Tier A AV corpus exists
+
+Until BAUM-1 / eNTERFACE'05 are confirmed in writing or T2
+self-collection lands, the shipped face branch cannot be a
+Tier B-trained classifier under the MIT claim. Options, with
+accuracy cost stated only where measured:
+
+1. **Hand-written rules / blendshape mapping** (project-owned
+   coefficients, no training data): MIT-clean by construction.
+   Cost: the original rule baseline measured 39.2% on RAVDESS
+   actors 01+02 (120 clips, Tier B test) vs 51.5% face-only
+   calibrated logreg LOAO (8 actors) — different samples, so the
+   gap is indicative, not a controlled delta. Live behaviour of a
+   modernized rule set is unmeasured.
+2. **Per-user enrollment calibration only** (neutral-baseline
+   parameters estimated on-device from the user's own face; no
+   shipped learned face weights, or shipped weights only from
+   option 1): MIT-clean, parameters are the user's data and never
+   leave the device. Cost: enrollment alone without a learned
+   classifier is unmeasured as a standalone face estimator; the
+   enrolled-vs-population deltas measured so far (e.g. fused
+   74.2% vs 62.6% whole-clip, CREMA-D consumed eval) assume a
+   learned classifier underneath and do not transfer as a number.
+3. **Audio-led shipped configuration** (Tier A audio model carries
+   the estimate; face contributes L1/L2 signals and rules only):
+   accuracy cost is whatever the Tier A audio retrain measures
+   (results/tier-a-audio-retrain/), not pre-estimated here.
+4. **Wait for Tier A face data** (BAUM-1/eNTERFACE'05 written
+   confirmation, or T2): then train the face classifier from
+   scratch on Tier A, same protocol as audio. Cost: time, unknown
+   until data exists; no accuracy number is claimed in advance.
+
 ## CREMA-D adjudication (ODbL + DbCL)
 
 Structure: database under ODbL 1.0, individual contents (clips)

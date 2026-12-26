@@ -30,4 +30,7 @@ https://github.com/CheyneyComputerScience/CREMA-D
 Under docs/license-policy.md CREMA-D is Tier B for shipped weights:
 these weights are not claimed as clean MIT and are to be retrained on
 Tier A data (or covered by written confirmation) before an MIT
-release. No RAVDESS data was used for shipped weights.
+release. Fine-tuning or distilling these weights on Tier A data
+would not make them clean MIT (see docs/license-policy.md); the
+final shipped weights will be retrained from scratch on Tier A data
+only. No RAVDESS data was used for shipped weights.
