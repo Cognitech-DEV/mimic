@@ -135,3 +135,39 @@ deterministically across the sorted list; video files come from
 (Git LFS media endpoint, single-file). Each download is verified as
 real FLV (magic bytes + size), not an LFS pointer. Nothing is uploaded
 from local corpus copies.
+- **2026-12-27, A100 40 GB** — third attempt (Balanced profile +
+  `accelerator="gpu"`): install 61.7 s, data 28.3 s, then load-models
+  cell raised `RuntimeError` loading GLR `vit_large` on GPU (LiteRT
+  `CompiledModel.from_buffer`, message truncated by Colab output);
+  probe not reached, CU 184.11 → 183.99, runtime disconnected.
+  Diagnosis from source @ `69a73d4`: `TFLiteOptions` has **no**
+  `enforce_full_delegation` field — only `accelerator` /
+  `num_threads` / `enforce_f32=True` (`backends/tflite.py:35-58`).
+  Full delegation is hard-coded: a GPU-only request whose graph is
+  not fully non-CPU accelerated raises `RuntimeError: ... not fully
+  accelerated ... Refusing to fall back to CPU`
+  (`tflite.py:189-215`), and partial GPU+CPU delegation is
+  unreachable through the public API (`accelerator` is a single
+  cpu/gpu enum, `backends/base.py`, mapped GPU-only). The official
+  demo's default is in fact `accelerator="cpu"` with
+  `num_threads=min(cpu,16)` (Balanced profile; GPU is an opt-in
+  param), and `ai-edge-litert` is unpinned in `pyproject.toml`.
+  Whether the raise was the full-delegation check or delegate
+  creation inside `from_buffer` is unproven — the message was
+  truncated; the load cell now prints full tracebacks and the
+  installed litert version. Fix: per-model pre-registered fallback
+  chain GPU → CPU(16 threads), each attempt timed with full
+  traceback on failure, `accelerator_used` + attempts recorded in
+  the summary JSON (`model_load`, `any_cpu_fallback`), guards
+  widened on CPU fallback, and a probe-extrapolated cost gate
+  (`MAX_EST_PER_CLIP_S=600`) before clip loops. Semantics: CPU
+  fallback runs identical weights/precision, so teacher quality is
+  unchanged — only cost. Rejected alternatives: partial delegation
+  (not exposed by the API), dense landmarks on `edge_xxs` (729-pt
+  quality downgrade into the Fitter), frame subsampling (changes
+  temporal semantics). CPU cost expectation: the earlier all-CPU
+  hang implies ≳4 s per `vit_large` forward unbatched/unthreaded;
+  batched + 16 threads should land ~1–4 s/frame for dense GLR
+  (demo quotes ~45 s/12-frame scenario on a 24-core workstation),
+  i.e. minutes per clip if GLR/GMR fall back — the probe measures
+  this in seconds and the gate stops an unreasonable run.
