@@ -171,3 +171,22 @@ from local corpus copies.
   (demo quotes ~45 s/12-frame scenario on a 24-core workstation),
   i.e. minutes per clip if GLR/GMR fall back — the probe measures
   this in seconds and the gate stops an unreasonable run.
+- **2026-12-27, A100 40 GB (9.59 CU/h)** — fourth attempt (fallback
+  chain): the chain worked — `glr_vit_large` GPU full-delegation
+  failed and fell back to CPU (`ANY_CPU_FALLBACK=True`, litert
+  2.5.0), `detector_edge_xxs` loaded OK — but the load cell then
+  crashed with `KeyError: 'detector'`: the summary loop looked up
+  `MODEL_LOAD['detector']` while registration used
+  `'detector_edge_xxs'`. Guards/probe never reached; CU
+  183.2 → 182.85, runtime disconnected. Note the A100 variant
+  matters for cost: 40 GB allocation bills **9.59 CU/h** vs
+  **13.1 CU/h** for the 80 GB variant seen earlier — check which
+  variant Colab allocated before extrapolating CU. Confirmed:
+  `glr_vit_large=cpu`. Unread (output truncated): GMR and detector
+  `accelerator_used`. Fix: summary-loop key aligned to
+  `detector_edge_xxs`; accelerator summary now prints one model per
+  line (load cell and final summary) so truncation cannot hide a
+  model's accelerator; `check_notebook.py` statically verifies
+  every literal `MODEL_LOAD` lookup is a registered `load_model`
+  name, compiles all cells, and mock-runs the summary loop — run it
+  before every Colab upload.
