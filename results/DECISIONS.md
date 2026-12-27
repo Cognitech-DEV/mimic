@@ -944,3 +944,19 @@ Fitter，identity/expression 前馈）、GLR edge_xxs（729 点质量
 非官方路径）、子集语料（actor 子集先行 falsification gate）。
 Teacher 语义本身未被否定——否定的是当前成本结构；选哪条
 由 Kiji 定。无权重发布。
+
+## 2026-12-27 — Compute division and cost gate (pop-os vs Colab)
+
+Kiji 批准分工口径：pop-os（14 核/30GB/无 GPU，CI 优先，零边际
+成本）为默认，承接一切 CPU 批量活（harness、缓存语料实验、
+长跑低优先级分片、agy）；Colab（个人 AI Pro，余额约 172 CU，
+A100 9.59–13.1 CU/h）只买 GPU——只跑已验证能上 GPU 的负载，
+上 Colab 前 probe 证明 GPU 委托成立，CPU fallback 全量跑禁止
+（冒烟实测全栈落 12 线程 CPU，是花 A100 钱买 pop-os 的活）；
+每次运行预先报 CU 预算（s/clip × clip 数 × 费率），clip 0 gate
+后放量，结束必断开，CU 前后余额必报，CU 只花证伪门级实验。
+
+通用成本门：批量跑先估总成本再开跑；超预算先重设计（降采样/
+子集/换臂），不靠换机器解决数量级问题。Phase 2 teacher 现状
+518 s/clip 两边都不跑全量，先降 per-clip 成本。规则同步写入
+~/AGENTS.md 常驻条目与 docs/research-direction.md Compute plan。

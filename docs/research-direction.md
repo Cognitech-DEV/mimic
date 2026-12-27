@@ -215,20 +215,35 @@ and cross-corpus.
 
 ## Compute plan
 
-- **pop-os**: Phase 1, all cached-coefficient arms, harness, probes.
-  CI-runner-first rule unchanged.
-- **Colab** (Kiji's personal Google AI Pro / Colab Pro entitlement;
-  the Cognitech Workspace account has none): Phase 2 teacher batch
-  runs and Phase 3 rendering. GLR `vit_large` + GMR checkpoints are
-  ~3.5 GB combined and the Fitter is JAX; both want a GPU runtime.
+- **pop-os is the default** (14 cores / 30 GB / no GPU, CI runner
+  first, zero marginal cost): all CPU batch work — harness,
+  cached-corpus/cached-coefficient arms, probes, long runs as
+  low-priority shards yielding to CI load. Phase 1 ran here.
+- **Colab buys GPU only** (Kiji's personal Google AI Pro / Colab Pro
+  entitlement; the Cognitech Workspace account has none; balance
+  ~172 CU at 2026-12-27, A100 9.59–13.1 CU/h by variant). Only
+  workloads verified on GPU run there: a probe must prove GPU
+  delegation before scaling, and CPU-fallback full runs are
+  forbidden — the 2026-12-27 smoke showed the full GNM stack on
+  12 CPU threads under an A100 allocation, which is pop-os work at
+  A100 prices. Each run states its CU budget first
+  (s/clip × clips × rate), passes a clip-0 gate before scale-up,
+  always disconnects at the end, and reports CU balance
+  before/after. CU is reserved for falsification-gate-level
+  experiments.
+- **Universal cost gate**: estimate total cost before any batch
+  run; over budget means redesign first (downsample / subset /
+  change arm), never solve an order-of-magnitude problem by
+  switching machines. Phase 2 teacher at the measured 518 s/clip
+  runs full-corpus on neither host until per-clip cost drops
+  (see results/DECISIONS.md 2026-12-27 cost gate).
 - Corpora are downloaded **inside** Colab from their original sources
   (CREMA-D, RAVDESS), never uploaded from local copies: cleaner
   provenance, no licence-grey transfer, no personal data involved.
   Only derived coefficients and aggregate metrics come back.
-- Before any full-corpus run: a 20-clip smoke run measuring
-  wall-time and compute units per clip, extrapolated to corpus scale
-  and reported to Kiji. Full runs are sized from that measurement,
-  not assumed.
+- Before any full-corpus run: a smoke run measuring wall-time and
+  compute units per clip, extrapolated to corpus scale and reported
+  to Kiji. Full runs are sized from that measurement, not assumed.
 - Notebooks are committed to the repo (`harness/colab/`) with pinned
   package/model versions so a run is reproducible outside Colab;
   Colab is a compute backend, not the record.
