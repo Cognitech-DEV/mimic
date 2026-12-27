@@ -190,3 +190,38 @@ from local corpus copies.
   every literal `MODEL_LOAD` lookup is a registered `load_model`
   name, compiles all cells, and mock-runs the summary loop — run it
   before every Colab upload.
+- **2026-12-27, A100 80 GB, all-CPU fallback — final smoke result.**
+  Personal profile; CU 182.06 → 172.42 (9.64 CU). Despite the
+  A100-80GB allocation, **every model fell back to CPU**:
+  `glr_vit_large` / `gmr_vit_large` / `detector_edge_xxs` all
+  `accelerator_used=cpu`, `any_cpu_fallback=true`, litert 2.5.0,
+  12 CPU threads. Probe estimate ~200 s/clip (gate passed).
+  Per-frame stage (tracker+GLR+GMR): clip0 331.0 s / 68 frames
+  (tracker 7.81 / GLR 286.34 / GMR 36.62), clip1 499.6 s / 103 f,
+  clip2 379.1 s / 78 f, clip3 451.6 s / 93 f. Steady per-frame:
+  tracker 0.102, GLR `vit_large` **4.218**, GMR 0.536, total
+  **4.855 s/frame** — dense GLR on CPU is 87% of per-frame cost.
+  Fitter pipeline clip0 434.1 s (includes JAX compile; derived
+  fitter-only ≈ 434.1 − 331.0 = 103.1 s). OpenXR 0.16 ms/frame
+  (negligible). Mean 85.5 frames/clip over the 4 measured clips.
+
+  **Cost extrapolation (corrected formula).** The notebook summary
+  printed `cremad runtime_hours=8.97` — wrong: it extrapolated only
+  the fitter-pipeline median, and on partial data
+  `derived_fitter_only` went negative (pipeline/per-clip misalignment
+  artifact). Fixed: `per_clip_s = steady_s_per_frame ×
+  mean_frames_per_clip + derived_fitter_only_s_per_clip`
+  (fitter term is derived-only because the pipeline re-runs
+  tracker/GLR/GMR; adding full pipeline time double-counts), with
+  non-positive derived values reported as None and never
+  extrapolated. Verified on the measured numbers:
+  4.856 s/f × 85.5 f + 103.1 s = **518.3 s/clip** →
+  CREMA-D 7,442 clips ≈ **1,071 h ≈ 14,036 CU @13.1 CU/h**
+  (10,275 CU @9.59 for the 40 GB variant); RAVDESS 480 clips
+  (same frames/clip assumed) ≈ 69.1 h ≈ 905 CU. Against a
+  remaining balance of ~172 CU, full-corpus official-stack
+  extraction on CPU fallback is infeasible by two orders of
+  magnitude. Conclusion recorded in `results/DECISIONS.md`
+  (Phase 2 cost gate): no full run until Phase 2 is re-decided
+  (frame subsampling/keyframes, GMR-only arm, GLR `edge_xxs`,
+  GPU-delegation fix, or subset corpus).

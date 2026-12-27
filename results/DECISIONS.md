@@ -921,3 +921,26 @@ clip 不可辨识 identity vs expression）；B 的 population 数字必须
 继续带 neutral-enrollment caveat 引用。Phase 2 的关键问题因此更
 尖：GMR 从外观前馈估计 identity（零 enrollment）能否追平
 neutral-fitted B。无权重发布（CV fold 模型、无 adopted 配置）。
+
+## 2026-12-27 — Phase 2 cost gate: official full stack infeasible on CPU fallback
+
+Colab 冒烟最终结果（A100-80GB 分配、personal profile，详见
+harness/colab/README.md run log）：LiteRT GPU 全委托对全部三个
+模型失败，glr/gmr/detector 全 CPU fallback（litert 2.5.0，
+12 线程），CU 182.06 -> 172.42。Steady per-frame 4.855 s/frame
+（GLR vit_large 4.218，占 87%；tracker 0.102；GMR 0.536），
+mean 85.5 frames/clip，fitter derived-only 约 103 s/clip，
+OpenXR 可忽略。修正后的外推（per-clip = steady s/frame ×
+mean frames + fitter-only，notebook 公式已修，旧公式给出
+8.97h 为误）：518.3 s/clip，CREMA-D 7442 clip 约 1,071 小时、
+约 14,036 CU（13.1 CU/h），RAVDESS 480 clip 约 69 小时、
+约 905 CU。余额约 172 CU——全语料官方全栈在 CPU fallback 下
+不可行，差两个数量级。
+
+结论：Phase 2 成本门未过，未定前不跑全量。重决策选项：
+降采样/keyframe（改时序语义）、GMR-only 臂（跳过 dense GLR+
+Fitter，identity/expression 前馈）、GLR edge_xxs（729 点质量
+降级进 Fitter）、GPU 委托修复（litert 版本/部分委托私构，
+非官方路径）、子集语料（actor 子集先行 falsification gate）。
+Teacher 语义本身未被否定——否定的是当前成本结构；选哪条
+由 Kiji 定。无权重发布。
