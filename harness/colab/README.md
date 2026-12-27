@@ -7,8 +7,10 @@ come back (see `docs/research-direction.md`, Compute plan).
 
 ## gnm_teacher_smoke.ipynb — Phase 2 throughput smoke
 
-Runs the official GNM Prediction stack (GLR `vit_large` + GMR
-`vit_large` + Fitter `video_preset()` + OpenXR Mapper) on 20 CREMA-D
+Runs the official GNM Prediction stack (GLR `vit_large` dense
+landmarks + GMR `vit_large` + Fitter `video_preset()` + OpenXR
+Mapper; detector/tracker `edge_xxs` per the official demo notebook's
+Balanced profile, LiteRT `accelerator="gpu"`) on 20 CREMA-D
 clips and reports per-stage wall-time so the full-corpus teacher run
 (CREMA-D 7,442 / RAVDESS 480 clips) can be sized in hours and Colab
 compute units before it is approved.
@@ -29,8 +31,11 @@ compute units before it is approved.
    `google/GNM@69a73d4` with the `[predict-all]` extra → download 20
    CREMA-D clips from the official GitHub LFS media endpoint →
    download/load checkpoints (~3.5 GB GLR+GMR, one-time, timed) →
-   per-frame tracker/GLR/GMR timing → Fitter pipeline per clip →
-   OpenXR timing → JSON summary.
+   1-frame GPU probe (detector/GLR/GMR; backend failures surface here,
+   no silent CPU fallback) → per-frame clip 0 alone as a gate, then
+   19 clips (heartbeat prints elapsed + GPU util every 15 s, 180 s
+   per-clip timeout guard) → Fitter clip 0, then the rest (900 s
+   guard) → OpenXR timing → JSON summary.
 4. **Watch the first Fitter clip.** It runs alone (includes JAX
    compile) and prints its wall-time. `video_preset()` is calibration
    2,000 steps on ≤100 keyframes + temporal 2,000 steps per 65-frame
@@ -86,6 +91,40 @@ compute units before it is approved.
   `gnm_loader` loudly in the same cell, and prints the pip output
   tail with an explicit return-code assert. Runtime disconnected
   after the failure; CU 190.32 → 190.21.
+- **2026-12-27, A100 80 GB (13.1 CU/hour)** — second attempt,
+  import fix verified (`install_s=51.8`, `data_s=17.5`, model load
+  43 s: GLR 12.31 / GMR 16.96 / head 1.21 / OpenXR 0), then the
+  per-frame cell hung 1,063 s with zero output inside clip 0
+  `tracker.track_in_video` (stack: `landmark_tracker.py:120` →
+  `landmarks.predict_from_rois` → chunked batches →
+  `backends/tflite.py` `compiled_model.run_by_name`); interrupted,
+  GPU RAM 59.9/80 GB, CU 189.43 → 184.11, runtime disconnected.
+  Root cause, from source @ `69a73d4`: the notebook had copied the
+  workstation examples (`fit_gnm_to_video.py`), which build detector
+  **and** tracker from the `vit_large` landmark model and pass no
+  accelerator — and `BackendOptions.accelerator` defaults to CPU
+  (`predictors/backends/base.py:71`), `num_threads` unset. So a
+  1.6 GB ViT-Large ran on CPU for: sliding-window detection
+  (~200 ROIs at ratios 0.75/1.0/1.25, overlap 0.8, chunk 32) plus
+  tracker `refinement_steps=2` (3 single-ROI forwards/frame). The
+  GPU sat idle except JAX preallocation (demo sets
+  `XLA_PYTHON_CLIENT_PREALLOCATE=false`; we didn't). The official
+  Colab demo (`gnm/prediction/demos/gnm_prediction_demo.ipynb`)
+  instead uses its Balanced profile — dense landmarks `vit_large`,
+  detector **and tracker** `edge_xxs`, GMR `vit_large` — with
+  `TFLiteOptions(accelerator="gpu"|"cpu", num_threads=min(cpu,16))`.
+  Fix applied: Balanced profile + `accelerator="gpu"` for all three
+  models, XLA preallocate off, 1-frame GPU probe before clip loops
+  (GPU dynamic-dim / incomplete-delegation failures raise loudly at
+  load/probe, `backends/tflite.py:193-255`), clip 0 alone as gate,
+  heartbeat + per-clip timeout guards. Semantic cost: box/ROI
+  trajectory now comes from `edge_xxs` (official Balanced); dense
+  landmarks, GMR init and Fitter remain `vit_large`, so teacher
+  quality changes only via ROI placement. Next run expectation:
+  per-frame stages should drop from >11 s/frame (CPU lower bound)
+  to sub-second/frame if LiteRT GPU delegation works on A100 —
+  the probe cell verifies this in seconds before any clip loop
+  burns CU; Fitter per-clip cost remains the open number.
 
 ### Data provenance
 
