@@ -4,7 +4,7 @@ kotlin = "2.0.21"
 composeBom = "2024.12.01"
 activityCompose = "1.9.3"
 camerax = "1.4.2"
-mediapipe = "0.10.14"
+mediapipe = "1.5.0"
 junit = "4.13.2"
 tflite = "2.16.1"
 
